@@ -409,15 +409,35 @@ function esUrlImagenValida(valor) {
          v.startsWith("https://");
 }
 
+function extraerDriveFileId(url) {
+  if (!url || typeof url !== "string") return "";
+  const limpio = url.trim();
+  const matchFileD = limpio.match(/\/file\/d\/([a-zA-Z0-9_-]+)/);
+  if (matchFileD && matchFileD[1]) return matchFileD[1];
+
+  const matchIdParam = limpio.match(/[?&]id=([a-zA-Z0-9_-]+)/);
+  if (matchIdParam && matchIdParam[1]) return matchIdParam[1];
+
+  const matchLh3 = limpio.match(/googleusercontent\.com\/d\/([a-zA-Z0-9_-]+)/);
+  if (matchLh3 && matchLh3[1]) return matchLh3[1];
+
+  return "";
+}
+
+function obtenerUrlPreviewDrive(url) {
+  const driveId = extraerDriveFileId(url);
+  if (driveId) {
+    return `https://drive.google.com/file/d/${driveId}/preview`;
+  }
+  return "";
+}
+
 function normalizarUrlMedia(url) {
   if (!url || typeof url !== "string") return "";
   const limpio = url.trim();
   if (limpio.startsWith("data:")) return limpio;
 
-  const matchFileD = limpio.match(/\/file\/d\/([a-zA-Z0-9_-]+)/);
-  const matchIdParam = limpio.match(/[?&]id=([a-zA-Z0-9_-]+)/);
-  const driveId = (matchFileD && matchFileD[1]) || (matchIdParam && matchIdParam[1]) || "";
-
+  const driveId = extraerDriveFileId(limpio);
   if (driveId) {
     return `https://lh3.googleusercontent.com/d/${driveId}`;
   }
@@ -926,23 +946,54 @@ function escaparHTMLCap(valor) {
 function renderMediaCapacitacionHTML(archivos = []) {
   if (!Array.isArray(archivos) || !archivos.length) return "";
   return archivos.map((archivo) => {
-    const urlMedia = normalizarUrlMedia(archivo.url || archivo.src || "");
-    if (!urlMedia) return "";
-    const esVideo = archivo.tipo === "video" || /\.(mp4|webm|mov)(\?|$)/i.test(urlMedia);
+    const rawUrl = (archivo.url || archivo.src || "").trim();
+    if (!rawUrl) return "";
+
+    const esVideo = archivo.tipo === "video" || /\.(mp4|webm|mov)(\?|$)/i.test(rawUrl) || Boolean(extraerDriveFileId(rawUrl) && archivo.tipo === "video");
+
     if (esVideo) {
-      return `
-        <div class="card" style="margin-bottom:12px;">
-          <p style="font-size:0.82rem; font-weight:600; color:#040B5D; margin-bottom:6px;">🎬 ${escaparHTMLCap(archivo.nombre || "Video de apoyo")}</p>
-          <video controls playsinline preload="metadata" src="${escaparHTMLCap(urlMedia)}" style="max-width:100%; width:100%; border-radius:8px; background:#000;">
-            <source src="${escaparHTMLCap(urlMedia)}">
-          </video>
-        </div>
-      `;
+      const previewUrl = obtenerUrlPreviewDrive(rawUrl);
+      const driveId = extraerDriveFileId(rawUrl);
+      const viewUrl = driveId ? `https://drive.google.com/file/d/${driveId}/view` : rawUrl;
+
+      // Vista previa local (ej. Base64 en vista previa antes de guardar)
+      if (rawUrl.startsWith("data:video/")) {
+        return `
+          <div class="card" style="margin-bottom:12px;">
+            <p style="font-size:0.82rem; font-weight:600; color:#040B5D; margin-bottom:6px;">🎬 ${escaparHTMLCap(archivo.nombre || "Video de apoyo")}</p>
+            <video controls playsinline preload="metadata" src="${escaparHTMLCap(rawUrl)}" style="max-width:100%; width:100%; border-radius:8px; background:#000;"></video>
+          </div>
+        `;
+      }
+
+      // Video alojado en Google Drive -> usar /preview en iframe
+      if (previewUrl) {
+        return `
+          <div class="card" style="margin-bottom:12px;">
+            <p style="font-size:0.82rem; font-weight:600; color:#040B5D; margin-bottom:6px;">🎬 ${escaparHTMLCap(archivo.nombre || "Video de apoyo")}</p>
+            <div style="position:relative; width:100%; padding-bottom:56.25%; height:0; overflow:hidden; border-radius:8px; background:#000;">
+              <iframe
+                src="${escaparHTMLCap(previewUrl)}"
+                style="position:absolute; top:0; left:0; width:100%; height:100%; border:0;"
+                allow="autoplay; encrypted-media; fullscreen"
+                allowfullscreen
+              ></iframe>
+            </div>
+            <div style="margin-top:8px;">
+              <a href="${escaparHTMLCap(viewUrl)}" target="_blank" rel="noopener noreferrer" style="font-size:0.78rem; color:#0369a1; font-weight:600;">
+                ↗ Abrir video en Google Drive
+              </a>
+            </div>
+          </div>
+        `;
+      }
     }
+
+    const urlImagen = normalizarUrlMedia(rawUrl);
     return `
       <div class="card" style="margin-bottom:12px; text-align:center;">
         <img
-          src="${escaparHTMLCap(urlMedia)}"
+          src="${escaparHTMLCap(urlImagen)}"
           alt="${escaparHTMLCap(archivo.nombre || "Imagen de apoyo")}"
           loading="lazy"
           onclick="abrirVisorFoto('${escaparHTMLCap(archivo.nombre || "Evidencia Capacitación")}', this.src)"
@@ -4854,7 +4905,6 @@ function purgeSyncedTasks() {
     localStorage.setItem("ayax_tasks_db", JSON.stringify(savedTasks));
   }
 }
-
 
 
 
