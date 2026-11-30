@@ -62,7 +62,7 @@ let defaultUsers = [
   },
   {
     phone: "3100000000",
-    pin: "1232",
+    pin: "1234",
     name: "Coordinación Proyectos",
     role: "proyectos",
     cargo: "Proyectos",
@@ -409,6 +409,21 @@ function esUrlImagenValida(valor) {
          v.startsWith("https://");
 }
 
+function normalizarUrlMedia(url) {
+  if (!url || typeof url !== "string") return "";
+  const limpio = url.trim();
+  if (limpio.startsWith("data:")) return limpio;
+
+  const matchFileD = limpio.match(/\/file\/d\/([a-zA-Z0-9_-]+)/);
+  const matchIdParam = limpio.match(/[?&]id=([a-zA-Z0-9_-]+)/);
+  const driveId = (matchFileD && matchFileD[1]) || (matchIdParam && matchIdParam[1]) || "";
+
+  if (driveId) {
+    return `https://lh3.googleusercontent.com/d/${driveId}`;
+  }
+  return limpio;
+}
+
 // ==========================================
 // SUBIDA DE IMAGENES Y VIDEOS A GOOGLE DRIVE
 // ==========================================
@@ -456,7 +471,7 @@ async function subirArchivoADrive(archivoBase64, nombreArchivo, mimeTypeOpcional
     });
     const data = await respuesta.json();
     if (data && data.status === "success" && data.url) {
-      return data.url;
+      return normalizarUrlMedia(data.url);
     }
     console.warn("Error de respuesta de Google Drive:", data);
     return null;
@@ -895,6 +910,165 @@ function switchTab(tab) {
 // ==========================================
 // MÓDULO DE CAPACITACIONES
 // ==========================================
+let cacheCapacitacionesLista = [];
+let contadorPreguntasCap = 0;
+
+function escaparHTMLCap(valor) {
+  return String(valor ?? "").replace(/[&<>"']/g, (caracter) => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;"
+  })[caracter]);
+}
+
+function renderMediaCapacitacionHTML(archivos = []) {
+  if (!Array.isArray(archivos) || !archivos.length) return "";
+  return archivos.map((archivo) => {
+    const urlMedia = normalizarUrlMedia(archivo.url || archivo.src || "");
+    if (!urlMedia) return "";
+    const esVideo = archivo.tipo === "video" || /\.(mp4|webm|mov)(\?|$)/i.test(urlMedia);
+    if (esVideo) {
+      return `
+        <div class="card" style="margin-bottom:12px;">
+          <p style="font-size:0.82rem; font-weight:600; color:#040B5D; margin-bottom:6px;">🎬 ${escaparHTMLCap(archivo.nombre || "Video de apoyo")}</p>
+          <video controls playsinline preload="metadata" src="${escaparHTMLCap(urlMedia)}" style="max-width:100%; width:100%; border-radius:8px; background:#000;">
+            <source src="${escaparHTMLCap(urlMedia)}">
+          </video>
+        </div>
+      `;
+    }
+    return `
+      <div class="card" style="margin-bottom:12px; text-align:center;">
+        <img
+          src="${escaparHTMLCap(urlMedia)}"
+          alt="${escaparHTMLCap(archivo.nombre || "Imagen de apoyo")}"
+          loading="lazy"
+          onclick="abrirVisorFoto('${escaparHTMLCap(archivo.nombre || "Evidencia Capacitación")}', this.src)"
+          style="max-width:100%; width:100%; max-height:360px; object-fit:contain; border-radius:8px; cursor:zoom-in; background:#f8fafc;"
+        >
+        <p class="muted" style="font-size:0.75rem; margin-top:6px;">${escaparHTMLCap(archivo.nombre || "Imagen de apoyo")} · Toca para ampliar</p>
+      </div>
+    `;
+  }).join("");
+}
+
+function renderVistaPreviaEmpleadoHTML(capacitacion, preguntas = [], archivos = []) {
+  const mediaHtml = renderMediaCapacitacionHTML(archivos);
+  const preguntasHtml = (preguntas || []).map((p, idx) => {
+    const opciones = Array.isArray(p.opciones) ? p.opciones : [];
+    return `
+      <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:12px; margin-bottom:12px;">
+        <p style="margin:0 0 8px 0;"><strong>${idx + 1}. ${escaparHTMLCap(p.pregunta || "")}</strong></p>
+        ${opciones.map((op) => `
+          <label style="display:flex; align-items:center; gap:8px; margin:6px 0; font-size:0.88rem; color:#334155;">
+            <input type="radio" disabled style="width:16px; height:16px; margin:0;">
+            <span>${escaparHTMLCap(op.opcion || op.texto || "")}</span>
+          </label>
+        `).join("")}
+      </div>
+    `;
+  }).join("");
+
+  return `
+    <div class="card" style="border:2px solid #040B5D; background:#fff;">
+      <div style="background:#eff6ff; color:#040B5D; padding:8px 12px; border-radius:6px; font-size:0.8rem; font-weight:700; margin-bottom:12px;">
+        👁️ Vista previa de cómo lo verá el empleado (${escaparHTMLCap(capacitacion.audiencia || "destinatarios")})
+      </div>
+      <h3>🎓 ${escaparHTMLCap(capacitacion.titulo || "Sin título")}</h3>
+      <p>${escaparHTMLCap(capacitacion.descripcion || "")}</p>
+      <p style="font-size:0.82rem; color:#475569;"><strong>Fecha de evaluación:</strong> ${escaparHTMLCap(capacitacion.fecha_evaluacion || capacitacion.fechaEvaluacion || "Por definir")}</p>
+      ${capacitacion.contenido ? `<div style="background:#fdfbf7; border:1px solid #DDC9B8; padding:12px; border-radius:8px; white-space:pre-line; margin:12px 0;">${escaparHTMLCap(capacitacion.contenido)}</div>` : ""}
+      ${mediaHtml}
+      ${preguntasHtml ? `<h4 style="color:#040B5D; margin-top:14px;">📝 Evaluación</h4>${preguntasHtml}` : ""}
+    </div>
+  `;
+}
+
+function mostrarVistaPreviaDesdeFormulario() {
+  const root = document.getElementById("capacitaciones-root");
+  if (!root) return;
+  const titulo = document.getElementById("cap-titulo")?.value.trim() || "Nueva Capacitación";
+  const descripcion = document.getElementById("cap-descripcion")?.value.trim() || "";
+  const contenido = document.getElementById("cap-contenido")?.value.trim() || "";
+  const audiencia = document.getElementById("cap-audiencia")?.value || "todos";
+  const fechaEvaluacion = document.getElementById("cap-fecha")?.value || "";
+
+  const preguntas = [];
+  document.querySelectorAll("#cap-preguntas [data-pregunta]").forEach((el) => {
+    const preguntaTxt = el.querySelector(".pregunta-texto")?.value.trim() || "";
+    const opciones = [];
+    el.querySelectorAll(".opciones-pregunta > div").forEach((opEl) => {
+      const texto = opEl.querySelector(".opcion-texto")?.value.trim() || "";
+      if (texto) opciones.push({ opcion: texto });
+    });
+    if (preguntaTxt || opciones.length) {
+      preguntas.push({ pregunta: preguntaTxt, opciones });
+    }
+  });
+
+  const archivosActuales = Array.isArray(window._capArchivosEditando) ? [...window._capArchivosEditando] : [];
+  const inputFiles = Array.from(document.getElementById("cap-archivos")?.files || []);
+
+  const renderizar = (archivosFinales) => {
+    let previewBox = document.getElementById("cap-vista-previa-box");
+    if (!previewBox) {
+      previewBox = document.createElement("div");
+      previewBox.id = "cap-vista-previa-box";
+      previewBox.style.marginTop = "16px";
+      const formCont = document.getElementById("formulario-capacitacion");
+      if (formCont) formCont.appendChild(previewBox);
+    }
+    previewBox.innerHTML = `
+      ${renderVistaPreviaEmpleadoHTML({ titulo, descripcion, contenido, audiencia, fechaEvaluacion }, preguntas, archivosFinales)}
+      <button type="button" class="btn-secondary" onclick="document.getElementById('cap-vista-previa-box')?.remove()">Cerrar vista previa</button>
+    `;
+    previewBox.scrollIntoView({ behavior: "smooth" });
+  };
+
+  if (!inputFiles.length) {
+    renderizar(archivosActuales);
+    return;
+  }
+
+  Promise.all(inputFiles.map((archivo) => new Promise((resolve) => {
+    const lector = new FileReader();
+    lector.onload = () => resolve({
+      tipo: archivo.type.startsWith("image/") ? "imagen" : "video",
+      url: lector.result,
+      nombre: archivo.name
+    });
+    lector.onerror = () => resolve(null);
+    lector.readAsDataURL(archivo);
+  }))).then((leidos) => {
+    const validos = leidos.filter(Boolean);
+    renderizar([...archivosActuales, ...validos]);
+  });
+}
+
+async function verVistaPreviaCapacitacionGuardada(capacitacionId) {
+  const root = document.getElementById("capacitaciones-root");
+  if (!root) return;
+  root.innerHTML = `<div class="card"><p>Cargando vista previa...</p></div>`;
+  try {
+    const resp = await fetch(`/api/capacitaciones?id=${encodeURIComponent(capacitacionId)}`);
+    const datos = resp.ok ? await resp.json() : null;
+    const capCache = cacheCapacitacionesLista.find((c) => String(c.id) === String(capacitacionId)) || {};
+    const cap = datos?.capacitacion || capCache;
+    const preguntas = datos?.preguntas || cap.preguntas || [];
+    const archivos = datos?.archivos || cap.archivos || [];
+
+    root.innerHTML = `
+      ${renderVistaPreviaEmpleadoHTML(cap, preguntas, archivos)}
+      <button type="button" class="btn-primary" onclick="cargarModuloCapacitaciones()">Volver a capacitaciones</button>
+    `;
+  } catch (err) {
+    console.error("Error en vista previa:", err);
+    await cargarModuloCapacitaciones();
+  }
+}
+
 async function cargarModuloCapacitaciones() {
   const root = document.getElementById("capacitaciones-root");
   if (!root) return;
@@ -907,6 +1081,7 @@ async function cargarModuloCapacitaciones() {
   const rol = normalizarTexto(usuario.role);
   const esGestor = rol === "capacitaciones";
   const esAdmin = rol === "admin" || rol === "administrador";
+  const puedeGestionar = esGestor || esAdmin;
 
   root.innerHTML = `
     <div class="card">
@@ -916,35 +1091,33 @@ async function cargarModuloCapacitaciones() {
   `;
 
   try {
-    const url = (esGestor || esAdmin)
+    const url = puedeGestionar
       ? "/api/capacitaciones"
       : "/api/capacitaciones?empleadoId=" + encodeURIComponent(usuario.phone);
     const respuesta = await fetch(url);
     if (!respuesta.ok) {
       throw new Error("No fue posible consultar las capacitaciones.");
     }
-    const capacitaciones = await respuesta.json();
-    const escapar = (valor) =>
-      String(valor ?? "").replace(/[&<>"']/g, (caracter) => ({
-        "&": "&amp;",
-        "<": "&lt;",
-        ">": "&gt;",
-        '"': "&quot;",
-        "'": "&#39;"
-      })[caracter]);
+    const dataApi = await respuesta.json();
+    const capacitacionesRaw = Array.isArray(dataApi) ? dataApi : (dataApi.capacitaciones || []);
+    cacheCapacitacionesLista = capacitacionesRaw;
+
+    const capacitaciones = puedeGestionar
+      ? capacitacionesRaw
+      : capacitacionesRaw.filter((c) => normalizarTexto(c.estado_empleado) !== "completada");
 
     let contenido = `
       <div class="card">
         <h2>🎓 Capacitaciones AYAX</h2>
-        <p>Bienvenido, ${escapar(usuario.name)}.</p>
+        <p>Bienvenido, ${escaparHTMLCap(usuario.name)}.</p>
       </div>
     `;
 
-    if (esGestor || esAdmin) {
+    if (puedeGestionar) {
       contenido += `
         <div class="card">
           <h3>Gestión de capacitaciones</h3>
-          <p>Crea, asigna y consulta capacitaciones.</p>
+          <p>Crea, modifica, elimina, previsualiza y consulta resultados de las capacitaciones.</p>
           <button
             type="button"
             class="btn-primary"
@@ -960,25 +1133,38 @@ async function cargarModuloCapacitaciones() {
     if (!capacitaciones.length) {
       contenido += `
         <div class="card">
-          <p class="empty-msg">No hay capacitaciones disponibles por el momento.</p>
+          <p class="empty-msg">${
+            puedeGestionar
+              ? "No hay capacitaciones creadas por el momento."
+              : "¡Estás al día! No tienes capacitaciones pendientes por resolver."
+          }</p>
         </div>
       `;
     } else {
       contenido += capacitaciones.map((c) => {
-        const puedeIniciar = c.estado_empleado !== "completada" && c.destinatario_id;
+        const idEsc = escaparHTMLCap(c.id);
+        const destEsc = escaparHTMLCap(c.destinatario_id || "");
+        if (puedeGestionar) {
+          return `
+            <div class="card" style="margin-bottom:12px;">
+              <h3>${escaparHTMLCap(c.titulo)}</h3>
+              <p>${escaparHTMLCap(c.descripcion || "")}</p>
+              <p><strong>Audiencia:</strong> ${escaparHTMLCap(c.audiencia || "todos")} · <strong>Fecha evaluación:</strong> ${escaparHTMLCap(c.fecha_evaluacion || c.fechaEvaluacion || "")}</p>
+              <div style="display:flex; flex-wrap:wrap; gap:8px; margin-top:10px;">
+                <button type="button" class="btn-primary" style="width:auto;" onclick="verSeguimientoCapacitacion('${idEsc}')">📊 Resultados y seguimiento</button>
+                <button type="button" class="btn-secondary-small" onclick="verVistaPreviaCapacitacionGuardada('${idEsc}')">👁️ Ver como empleado</button>
+                <button type="button" class="btn-secondary-small" onclick="editarCapacitacionExistente('${idEsc}')">✏️ Modificar</button>
+                <button type="button" class="btn-danger-small" style="margin-top:0;" onclick="eliminarCapacitacionExistente('${idEsc}')">🗑️ Eliminar</button>
+              </div>
+            </div>
+          `;
+        }
         return `
           <div class="card" style="margin-bottom:12px;">
-            <h3>${escapar(c.titulo)}</h3>
-            <p>${escapar(c.descripcion || "")}</p>
-            <p><strong>Fecha de evaluación:</strong> ${escapar(c.fecha_evaluacion)}</p>
-            ${c.estado_empleado ? `<p><strong>Estado:</strong> ${escapar(c.estado_empleado)}</p>` : ""}
-            ${
-              puedeIniciar
-                ? `<button type="button" class="btn-primary" onclick="abrirCapacitacion('${escapar(c.id)}', '${escapar(c.destinatario_id)}')">▶ Iniciar capacitación</button>`
-                : c.estado_empleado === "completada"
-                  ? `<p>✅ Capacitación completada</p>`
-                  : ""
-            }
+            <h3>${escaparHTMLCap(c.titulo)}</h3>
+            <p>${escaparHTMLCap(c.descripcion || "")}</p>
+            <p><strong>Fecha de evaluación:</strong> ${escaparHTMLCap(c.fecha_evaluacion || c.fechaEvaluacion || "")}</p>
+            <button type="button" class="btn-primary" onclick="abrirCapacitacion('${idEsc}', '${destEsc}')">▶ Iniciar capacitación</button>
           </div>
         `;
       }).join("");
@@ -1000,6 +1186,9 @@ async function cargarModuloCapacitaciones() {
 async function abrirCapacitacion(capacitacionId, destinatarioId) {
   const root = document.getElementById("capacitaciones-root");
   if (!root) return;
+  const usuario = JSON.parse(localStorage.getItem("usuario_activo") || "null");
+  const destFinal = destinatarioId || usuario?.phone || "";
+
   root.innerHTML = `
     <div class="card">
       <h2>🎓 Cargando capacitación...</h2>
@@ -1011,15 +1200,6 @@ async function abrirCapacitacion(capacitacionId, destinatarioId) {
       throw new Error("No fue posible abrir la capacitación.");
     }
     const datos = await respuesta.json();
-    const escapar = (valor) =>
-      String(valor ?? "").replace(/[&<>"']/g, (caracter) => ({
-        "&": "&amp;",
-        "<": "&lt;",
-        ">": "&gt;",
-        '"': "&quot;",
-        "'": "&#39;"
-      })[caracter]);
-
     const capacitacion = datos.capacitacion;
     const preguntas = datos.preguntas || [];
     const archivos = datos.archivos || [];
@@ -1030,29 +1210,13 @@ async function abrirCapacitacion(capacitacionId, destinatarioId) {
 
     let contenido = `
       <div class="card">
-        <h2>🎓 ${escapar(capacitacion.titulo)}</h2>
-        <p>${escapar(capacitacion.descripcion || "")}</p>
-        <div>${escapar(capacitacion.contenido || "")}</div>
+        <h2>🎓 ${escaparHTMLCap(capacitacion.titulo)}</h2>
+        <p>${escaparHTMLCap(capacitacion.descripcion || "")}</p>
+        ${capacitacion.contenido ? `<div style="white-space:pre-line;">${escaparHTMLCap(capacitacion.contenido)}</div>` : ""}
       </div>
     `;
 
-    archivos.forEach((archivo) => {
-      if (archivo.tipo === "imagen") {
-        contenido += `
-          <div class="card">
-            <img src="${escapar(archivo.url)}" alt="${escapar(archivo.nombre || "Imagen")}" style="max-width:100%;height:auto;">
-          </div>
-        `;
-      } else if (archivo.tipo === "video") {
-        contenido += `
-          <div class="card">
-            <video controls style="max-width:100%;width:100%;">
-              <source src="${escapar(archivo.url)}">
-            </video>
-          </div>
-        `;
-      }
-    });
+    contenido += renderMediaCapacitacionHTML(archivos);
 
     contenido += `
       <div class="card">
@@ -1063,19 +1227,21 @@ async function abrirCapacitacion(capacitacionId, destinatarioId) {
     preguntas.forEach((pregunta, indice) => {
       contenido += `
         <div class="form-group" style="margin-bottom:20px;">
-          <p><strong>${indice + 1}. ${escapar(pregunta.pregunta)}</strong></p>
+          <p><strong>${indice + 1}. ${escaparHTMLCap(pregunta.pregunta)}</strong></p>
       `;
-      pregunta.opciones.forEach((opcion) => {
+      (pregunta.opciones || []).forEach((opcion) => {
+        const textoOp = opcion.opcion || opcion.texto || "";
         contenido += `
           <label style="display:flex; align-items:center; gap:10px; margin:12px 0; cursor:pointer; line-height:1.5;">
             <input
               type="radio"
-              name="pregunta-${escapar(pregunta.id)}"
-              value="${escapar(opcion.id)}"
+              name="pregunta-${escaparHTMLCap(pregunta.id)}"
+              value="${escaparHTMLCap(opcion.id)}"
+              data-opcion-texto="${escaparHTMLCap(textoOp)}"
               required
               style="width:18px; height:18px; min-width:18px; margin:0; flex-shrink:0;"
             >
-            <span>${escapar(opcion.opcion)}</span>
+            <span>${escaparHTMLCap(textoOp)}</span>
           </label>
         `;
       });
@@ -1086,7 +1252,7 @@ async function abrirCapacitacion(capacitacionId, destinatarioId) {
           <button type="submit" class="btn-primary">Enviar evaluación</button>
         </form>
         <button type="button" class="btn-secondary" onclick="cargarModuloCapacitaciones()">
-          Volver a capacitaciones
+          Volver a capacitaciones pendientes
         </button>
       </div>
     `;
@@ -1099,7 +1265,9 @@ async function abrirCapacitacion(capacitacionId, destinatarioId) {
         const seleccionada = document.querySelector(`input[name="pregunta-${pregunta.id}"]:checked`);
         return {
           preguntaId: pregunta.id,
-          opcionId: seleccionada ? seleccionada.value : null
+          preguntaTexto: pregunta.pregunta || "",
+          opcionId: seleccionada ? seleccionada.value : null,
+          respuestaTexto: seleccionada ? (seleccionada.dataset.opcionTexto || "") : ""
         };
       });
       if (respuestas.some((r) => !r.opcionId)) {
@@ -1115,7 +1283,13 @@ async function abrirCapacitacion(capacitacionId, destinatarioId) {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             accion: "responder",
-            destinatarioId,
+            capacitacionId,
+            destinatarioId: destFinal,
+            empleadoId: usuario?.phone || "",
+            empleadoNombre: usuario?.name || "",
+            empleadoCargo: usuario?.cargo || "",
+            fechaRespuesta: obtenerFechaLocalYYYYMMDD(),
+            horaRespuesta: horaActualHHMM(),
             respuestas
           })
         });
@@ -1123,14 +1297,14 @@ async function abrirCapacitacion(capacitacionId, destinatarioId) {
         if (!envio.ok) {
           throw new Error(resultado.error || "No se pudo enviar la evaluación.");
         }
-        const porcentaje = Number(resultado.resultado.porcentaje);
+        const porcentaje = Number(resultado.resultado?.porcentaje ?? 0);
         root.innerHTML = `
           <div class="card">
             <h2>✅ Evaluación enviada</h2>
             <h3>Resultado: ${porcentaje.toFixed(1)}%</h3>
-            <p>Respuestas guardadas correctamente.</p>
+            <p>Esta capacitación quedó marcada como resuelta y ya no aparecerá en tus pendientes.</p>
             <button type="button" class="btn-primary" onclick="cargarModuloCapacitaciones()">
-              Volver a capacitaciones
+              Ver solo pendientes
             </button>
           </div>
         `;
@@ -1144,39 +1318,56 @@ async function abrirCapacitacion(capacitacionId, destinatarioId) {
     console.error("Error abriendo capacitación:", error);
     root.innerHTML = `
       <div class="card">
-        <p>${error.message}</p>
+        <p>${escaparHTMLCap(error.message)}</p>
         <button type="button" class="btn-primary" onclick="cargarModuloCapacitaciones()">Volver</button>
       </div>
     `;
   }
 }
 
-function mostrarFormularioCapacitacion() {
+function mostrarFormularioCapacitacion(datosEdicion = null) {
   const contenedor = document.getElementById("formulario-capacitacion");
   if (!contenedor) return;
+  contadorPreguntasCap = 0;
+
+  const esEdicion = Boolean(datosEdicion && datosEdicion.capacitacion);
+  const cap = datosEdicion?.capacitacion || {};
+  const preguntasIniciales = Array.isArray(datosEdicion?.preguntas) ? datosEdicion.preguntas : [];
+  const archivosIniciales = Array.isArray(datosEdicion?.archivos) ? datosEdicion.archivos : [];
+  window._capArchivosEditando = [...archivosIniciales];
+
   contenedor.innerHTML = `
-    <div class="card" style="margin-top:20px;">
-      <h3>📝 Nueva capacitación</h3>
+    <div class="card" style="margin-top:20px; border:2px solid #040B5D;">
+      <h3>${esEdicion ? "✏️ Modificar capacitación" : "📝 Nueva capacitación"}</h3>
+      <input type="hidden" id="cap-edit-id" value="${escaparHTMLCap(cap.id || "")}">
       <label><strong>Título de la capacitación</strong></label>
-      <input type="text" id="cap-titulo" class="form-control" placeholder="Ej. Seguridad industrial">
+      <input type="text" id="cap-titulo" class="form-control" placeholder="Ej. Seguridad industrial" value="${escaparHTMLCap(cap.titulo || "")}">
       <br>
       <label><strong>Descripción</strong></label>
-      <textarea id="cap-descripcion" class="form-control" rows="3" placeholder="Describe el objetivo de la capacitación"></textarea>
+      <textarea id="cap-descripcion" class="form-control" rows="3" placeholder="Describe el objetivo de la capacitación">${escaparHTMLCap(cap.descripcion || "")}</textarea>
       <br>
       <label><strong>Contenido de la capacitación</strong></label>
-      <textarea id="cap-contenido" class="form-control" rows="6" placeholder="Escribe aquí el material que deben estudiar los empleados"></textarea>
+      <textarea id="cap-contenido" class="form-control" rows="6" placeholder="Escribe aquí el material que deben estudiar los empleados">${escaparHTMLCap(cap.contenido || "")}</textarea>
       <br>
       <label><strong>¿A quién va dirigida?</strong></label>
       <select id="cap-audiencia" class="form-control">
-        <option value="operarios">Operarios</option>
-        <option value="administrativos">Administrativos</option>
-        <option value="todos">Todos (Operarios y Administrativos)</option>
+        <option value="operarios" ${cap.audiencia === "operarios" ? "selected" : ""}>Operarios</option>
+        <option value="administrativos" ${cap.audiencia === "administrativos" ? "selected" : ""}>Administrativos</option>
+        <option value="todos" ${(cap.audiencia || "todos") === "todos" ? "selected" : ""}>Todos (Operarios y Administrativos)</option>
       </select>
       <br>
       <label><strong>Fecha de evaluación</strong></label>
-      <input type="date" id="cap-fecha" class="form-control">
+      <input type="date" id="cap-fecha" class="form-control" value="${escaparHTMLCap((cap.fecha_evaluacion || cap.fechaEvaluacion || "").slice(0, 10))}">
       <br>
       <label><strong>Fotos y videos de apoyo</strong></label>
+      <div id="cap-archivos-actuales" style="margin-bottom:8px;">
+        ${archivosIniciales.length ? archivosIniciales.map((a, idx) => `
+          <div style="display:inline-flex; align-items:center; gap:6px; background:#f1f5f9; padding:4px 8px; border-radius:6px; margin:2px; font-size:0.78rem;">
+            <span>${escaparHTMLCap(a.nombre || a.tipo || "Archivo")}</span>
+            <button type="button" onclick="quitarArchivoEdicion(${idx})" style="background:#fee2e2; color:#b91c1c; border:none; border-radius:4px; cursor:pointer; padding:0 5px;">✕</button>
+          </div>
+        `).join("") : ""}
+      </div>
       <input
         type="file"
         id="cap-archivos"
@@ -1190,16 +1381,35 @@ function mostrarFormularioCapacitacion() {
       <div id="cap-preguntas"></div>
       <button type="button" class="btn-secondary" onclick="agregarPreguntaCapacitacion()">➕ Agregar pregunta</button>
       <br><br>
-      <button type="button" class="btn-primary" onclick="guardarNuevaCapacitacion()">💾 Guardar capacitación</button>
-      <button type="button" class="btn-secondary" onclick="document.getElementById('formulario-capacitacion').innerHTML=''">Cancelar</button>
+      <div style="display:flex; flex-wrap:wrap; gap:8px;">
+        <button type="button" class="btn-primary" style="width:auto;" onclick="guardarNuevaCapacitacion()">💾 ${esEdicion ? "Guardar cambios" : "Guardar capacitación"}</button>
+        <button type="button" class="btn-secondary-small" onclick="mostrarVistaPreviaDesdeFormulario()">👁️ Vista previa empleado</button>
+        <button type="button" class="btn-secondary" onclick="window._capArchivosEditando=[]; document.getElementById('formulario-capacitacion').innerHTML=''">Cancelar</button>
+      </div>
     </div>
   `;
-  agregarPreguntaCapacitacion();
+
+  if (preguntasIniciales.length) {
+    preguntasIniciales.forEach((preg) => agregarPreguntaCapacitacion(preg));
+  } else {
+    agregarPreguntaCapacitacion();
+  }
 }
 
-let contadorPreguntasCap = 0;
+function quitarArchivoEdicion(index) {
+  if (!Array.isArray(window._capArchivosEditando)) return;
+  window._capArchivosEditando.splice(index, 1);
+  const cont = document.getElementById("cap-archivos-actuales");
+  if (!cont) return;
+  cont.innerHTML = window._capArchivosEditando.map((a, idx) => `
+    <div style="display:inline-flex; align-items:center; gap:6px; background:#f1f5f9; padding:4px 8px; border-radius:6px; margin:2px; font-size:0.78rem;">
+      <span>${escaparHTMLCap(a.nombre || a.tipo || "Archivo")}</span>
+      <button type="button" onclick="quitarArchivoEdicion(${idx})" style="background:#fee2e2; color:#b91c1c; border:none; border-radius:4px; cursor:pointer; padding:0 5px;">✕</button>
+    </div>
+  `).join("");
+}
 
-function agregarPreguntaCapacitacion() {
+function agregarPreguntaCapacitacion(preguntaData = null) {
   const contenedor = document.getElementById("cap-preguntas");
   if (!contenedor) return;
   contadorPreguntasCap++;
@@ -1210,31 +1420,35 @@ function agregarPreguntaCapacitacion() {
   pregunta.dataset.pregunta = numero;
   pregunta.innerHTML = `
     <h4>Pregunta ${numero}</h4>
-    <input type="text" class="form-control pregunta-texto" placeholder="Escribe la pregunta">
+    <input type="text" class="form-control pregunta-texto" placeholder="Escribe la pregunta" value="${escaparHTMLCap(preguntaData?.pregunta || "")}">
     <div class="opciones-pregunta"></div>
     <button type="button" class="btn-secondary" onclick="agregarOpcionCapacitacion(this)">➕ Agregar opción</button>
     <button type="button" class="btn-secondary" onclick="this.closest('[data-pregunta]').remove()">🗑️ Eliminar pregunta</button>
   `;
   contenedor.appendChild(pregunta);
-  agregarOpcionCapacitacion(pregunta.querySelector("button"));
-  agregarOpcionCapacitacion(pregunta.querySelector("button"));
+
+  const btnAgregarOp = pregunta.querySelector("button[onclick*='agregarOpcionCapacitacion']");
+  const opciones = Array.isArray(preguntaData?.opciones) && preguntaData.opciones.length
+    ? preguntaData.opciones
+    : [null, null];
+  opciones.forEach((op) => agregarOpcionCapacitacion(btnAgregarOp, op));
 }
 
-function agregarOpcionCapacitacion(boton) {
+function agregarOpcionCapacitacion(boton, opcionData = null) {
   const pregunta = boton.closest("[data-pregunta]");
   if (!pregunta) return;
   const contenedor = pregunta.querySelector(".opciones-pregunta");
   const opcion = document.createElement("div");
   opcion.style.marginTop = "10px";
   opcion.innerHTML = `
-    <input type="text" class="form-control opcion-texto" placeholder="Texto de la respuesta">
+    <input type="text" class="form-control opcion-texto" placeholder="Texto de la respuesta" value="${escaparHTMLCap(opcionData?.opcion || opcionData?.texto || "")}">
     <input
       type="number"
       class="form-control opcion-puntaje"
       placeholder="Puntaje de esta respuesta"
       min="0"
       step="0.01"
-      value="0"
+      value="${escaparHTMLCap(opcionData?.puntaje ?? 0)}"
       style="margin-top:5px;"
     >
     <button type="button" class="btn-secondary" onclick="this.parentElement.remove()">Eliminar opción</button>
@@ -1242,7 +1456,63 @@ function agregarOpcionCapacitacion(boton) {
   contenedor.appendChild(opcion);
 }
 
+async function editarCapacitacionExistente(capacitacionId) {
+  const root = document.getElementById("capacitaciones-root");
+  if (!root) return;
+  try {
+    const resp = await fetch(`/api/capacitaciones?id=${encodeURIComponent(capacitacionId)}`);
+    const datos = resp.ok ? await resp.json() : {};
+    const capCache = cacheCapacitacionesLista.find((c) => String(c.id) === String(capacitacionId)) || {};
+    const payloadEdicion = {
+      capacitacion: datos.capacitacion || capCache,
+      preguntas: datos.preguntas || capCache.preguntas || [],
+      archivos: datos.archivos || capCache.archivos || []
+    };
+    if (!document.getElementById("formulario-capacitacion")) {
+      await cargarModuloCapacitaciones();
+    }
+    mostrarFormularioCapacitacion(payloadEdicion);
+    document.getElementById("formulario-capacitacion")?.scrollIntoView({ behavior: "smooth" });
+  } catch (err) {
+    console.error("Error cargando capacitación para editar:", err);
+    alert("No fue posible cargar la capacitación para modificar.");
+  }
+}
+
+async function eliminarCapacitacionExistente(capacitacionId) {
+  if (!confirm("¿Seguro que deseas eliminar esta capacitación? Se perderán sus asignaciones y respuestas.")) {
+    return;
+  }
+  try {
+    let resp = await fetch(`/api/capacitaciones?id=${encodeURIComponent(capacitacionId)}`, {
+      method: "DELETE"
+    });
+    if (!resp.ok) {
+      resp = await fetch("/api/capacitaciones", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          accion: "eliminar",
+          capacitacionId,
+          id: capacitacionId
+        })
+      });
+    }
+    const resJson = await resp.json().catch(() => ({}));
+    if (!resp.ok) {
+      throw new Error(resJson.error || "No se pudo eliminar la capacitación.");
+    }
+    alert("Capacitación eliminada correctamente.");
+    await cargarModuloCapacitaciones();
+  } catch (err) {
+    console.error("Error eliminando capacitación:", err);
+    alert(err.message || "Ocurrió un error al eliminar la capacitación.");
+  }
+}
+
 async function guardarNuevaCapacitacion() {
+  const editId = (document.getElementById("cap-edit-id")?.value || "").trim();
+  const esEdicion = Boolean(editId);
   const titulo = document.getElementById("cap-titulo").value.trim();
   const descripcion = document.getElementById("cap-descripcion").value.trim();
   const contenido = document.getElementById("cap-contenido").value.trim();
@@ -1328,10 +1598,12 @@ async function guardarNuevaCapacitacion() {
   }
 
   try {
+    const archivos = Array.isArray(window._capArchivosEditando)
+      ? [...window._capArchivosEditando]
+      : [];
     const archivosSeleccionados = Array.from(
       document.getElementById("cap-archivos")?.files || []
     );
-    const archivos = [];
     for (const archivo of archivosSeleccionados) {
       const archivoBase64 = await new Promise((resolve, reject) => {
         const lector = new FileReader();
@@ -1345,45 +1617,368 @@ async function guardarNuevaCapacitacion() {
       }
       archivos.push({
         tipo: archivo.type.startsWith("image/") ? "imagen" : "video",
-        url,
+        url: normalizarUrlMedia(url),
         nombre: archivo.name
       });
     }
 
-    const respuesta = await fetch("/api/capacitaciones", {
-      method: "POST",
+    const payload = {
+      accion: esEdicion ? "editar" : "crear",
+      capacitacionId: esEdicion ? editId : undefined,
+      capacitacion: {
+        ...(esEdicion ? { id: editId } : {}),
+        titulo,
+        descripcion,
+        contenido,
+        audiencia,
+        fechaEvaluacion,
+        creadoPor: usuario.name || ""
+      },
+      destinatarios,
+      archivos,
+      preguntas
+    };
+
+    let respuesta = await fetch("/api/capacitaciones", {
+      method: esEdicion ? "PUT" : "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        accion: "crear",
-        capacitacion: {
-          titulo,
-          descripcion,
-          contenido,
-          audiencia,
-          fechaEvaluacion,
-          creadoPor: usuario.name || ""
-        },
-        destinatarios,
-        archivos,
-        preguntas
-      })
+      body: JSON.stringify(payload)
     });
+
+    if (esEdicion && !respuesta.ok) {
+      respuesta = await fetch("/api/capacitaciones", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+    }
 
     const resultado = await respuesta.json();
     if (!respuesta.ok) {
       throw new Error(resultado.error || "No fue posible guardar la capacitación.");
     }
 
-    alert("¡Capacitación creada y asignada correctamente!");
+    window._capArchivosEditando = [];
+    alert(esEdicion ? "¡Capacitación modificada correctamente!" : "¡Capacitación creada y asignada correctamente!");
     await cargarModuloCapacitaciones();
   } catch (error) {
     console.error("Error guardando capacitación:", error);
     alert(error.message || "Ocurrió un error al guardar.");
     if (boton) {
       boton.disabled = false;
-      boton.textContent = "💾 Guardar capacitación";
+      boton.textContent = esEdicion ? "💾 Guardar cambios" : "💾 Guardar capacitación";
     }
   }
+}
+
+async function verSeguimientoCapacitacion(capacitacionId) {
+  const root = document.getElementById("capacitaciones-root");
+  if (!root) return;
+  root.innerHTML = `<div class="card"><h2>📊 Cargando resultados y seguimiento...</h2></div>`;
+
+  try {
+    const resp = await fetch(`/api/capacitaciones?id=${encodeURIComponent(capacitacionId)}`);
+    const datos = resp.ok ? await resp.json() : {};
+    const capCache = cacheCapacitacionesLista.find((c) => String(c.id) === String(capacitacionId)) || {};
+    const cap = datos.capacitacion || capCache;
+    const preguntas = Array.isArray(datos.preguntas) ? datos.preguntas : (cap.preguntas || []);
+
+    const usuariosDB = getDBUsers();
+    const mapaUsuarios = new Map(usuariosDB.map((u) => [String(u.phone), u]));
+
+    const destinatariosRaw = Array.isArray(datos.destinatarios)
+      ? datos.destinatarios
+      : (Array.isArray(cap.destinatarios) ? cap.destinatarios : []);
+
+    const respuestasRaw = Array.isArray(datos.respuestas)
+      ? datos.respuestas
+      : (Array.isArray(datos.resultados) ? datos.resultados : (Array.isArray(cap.respuestas) ? cap.respuestas : []));
+
+    const respondidosMap = new Map();
+    respuestasRaw.forEach((r) => {
+      const empId = String(r.empleadoId || r.empleado_id || r.destinatario_id || r.phone || "");
+      const uInfo = mapaUsuarios.get(empId) || {};
+      const nombre = r.empleadoNombre || r.empleado_nombre || r.nombre || uInfo.name || empId || "Empleado";
+      const cargo = r.empleadoCargo || r.empleado_cargo || r.cargo || uInfo.cargo || "No registrado";
+      const fecha = r.fechaRespuesta || r.fecha_respuesta || (r.created_at ? String(r.created_at).slice(0, 10) : obtenerFechaLocalYYYYMMDD());
+      const hora = r.horaRespuesta || r.hora_respuesta || (r.created_at && String(r.created_at).includes("T") ? String(r.created_at).split("T")[1].slice(0, 5) : "");
+      const porcentaje = Number(r.porcentaje ?? r.resultado ?? 0);
+      const detallesResp = Array.isArray(r.respuestas) ? r.respuestas : (Array.isArray(r.detalle) ? r.detalle : []);
+
+      respondidosMap.set(empId || nombre, {
+        empleadoId: empId,
+        nombre,
+        cargo,
+        fecha,
+        hora,
+        porcentaje: Number.isFinite(porcentaje) ? porcentaje : 0,
+        respuestas: detallesResp
+      });
+    });
+
+    const listaDestinatarios = destinatariosRaw.length
+      ? destinatariosRaw.map((d) => {
+          const empId = String(d.empleadoId || d.empleado_id || d.phone || "");
+          const uInfo = mapaUsuarios.get(empId) || {};
+          return {
+            empleadoId: empId,
+            nombre: d.empleadoNombre || d.empleado_nombre || uInfo.name || empId || "Empleado",
+            cargo: d.empleadoCargo || d.empleado_cargo || uInfo.cargo || "No registrado"
+          };
+        })
+      : usuariosDB
+          .filter((u) => {
+            const rol = normalizarTexto(u.role);
+            const aud = normalizarTexto(cap.audiencia || "todos");
+            const esOp = ["operario", "operario_horas"].includes(rol);
+            const esAdm = ["contabilidad", "redes", "proyectos"].includes(rol);
+            if (aud === "operarios") return esOp;
+            if (aud === "administrativos") return esAdm;
+            return esOp || esAdm;
+          })
+          .map((u) => ({
+            empleadoId: String(u.phone),
+            nombre: u.name,
+            cargo: u.cargo || "No registrado"
+          }));
+
+    const respondidosList = Array.from(respondidosMap.values());
+    const idsRespondidos = new Set(respondidosList.map((x) => x.empleadoId).filter(Boolean));
+    const nombresRespondidos = new Set(respondidosList.map((x) => normalizarTexto(x.nombre)));
+
+    const faltantesList = listaDestinatarios.filter((d) => {
+      const yaPorId = d.empleadoId && idsRespondidos.has(d.empleadoId);
+      const yaPorNombre = d.nombre && nombresRespondidos.has(normalizarTexto(d.nombre));
+      return !yaPorId && !yaPorNombre;
+    });
+
+    const totalAsignados = Math.max(listaDestinatarios.length, respondidosList.length, 1);
+    const progresoPct = Math.min(100, Number(((respondidosList.length / totalAsignados) * 100).toFixed(1)));
+
+    const promedioAcierto = respondidosList.length
+      ? Number((respondidosList.reduce((acc, item) => acc + item.porcentaje, 0) / respondidosList.length).toFixed(1))
+      : 0;
+
+    // Porcentaje de acierto por pregunta si hay detalle de respuestas y puntajes
+    const graficosPreguntas = preguntas.map((preg, idx) => {
+      const opciones = Array.isArray(preg.opciones) ? preg.opciones : [];
+      const maxPuntaje = opciones.reduce((m, o) => Math.max(m, Number(o.puntaje || 0)), 0);
+      let sumaPct = 0;
+      let contResp = 0;
+
+      respondidosList.forEach((respEmp) => {
+        const hallada = (respEmp.respuestas || []).find(
+          (item) => String(item.preguntaId) === String(preg.id) || normalizarTexto(item.preguntaTexto) === normalizarTexto(preg.pregunta)
+        );
+        if (hallada) {
+          contResp++;
+          const opEncontrada = opciones.find((o) => String(o.id) === String(hallada.opcionId));
+          const puntajeObtenido = Number(hallada.puntaje ?? opEncontrada?.puntaje ?? 0);
+          if (maxPuntaje > 0) {
+            sumaPct += Math.min(100, Math.max(0, (puntajeObtenido / maxPuntaje) * 100));
+          } else {
+            sumaPct += respEmp.porcentaje;
+          }
+        }
+      });
+
+      const pctPregunta = contResp > 0 ? Number((sumaPct / contResp).toFixed(1)) : 0;
+      return {
+        numero: idx + 1,
+        pregunta: preg.pregunta || `Pregunta ${idx + 1}`,
+        pct: pctPregunta
+      };
+    });
+
+    window._ultimoInformeCapacitacion = {
+      titulo: cap.titulo || "Capacitación",
+      fechaEvaluacion: cap.fecha_evaluacion || cap.fechaEvaluacion || "",
+      progresoPct,
+      promedioAcierto,
+      respondidosList,
+      faltantesList,
+      graficosPreguntas
+    };
+
+    const diagnosticoComprension = !respondidosList.length
+      ? `<span style="color:#64748b;">Sin respuestas aún para medir comprensión.</span>`
+      : promedioAcierto >= 80
+        ? `<span style="color:#16a34a; font-weight:700;">Nivel alto de comprensión (${promedioAcierto}%). Tema comprendido.</span>`
+        : promedioAcierto >= 60
+          ? `<span style="color:#d97706; font-weight:700;">Comprensión intermedia (${promedioAcierto}%). Se sugiere reforzar puntos clave.</span>`
+          : `<span style="color:#dc2626; font-weight:700;">Comprensión baja (${promedioAcierto}%). Se recomienda reforzar la capacitación.</span>`;
+
+    const barrasPreguntasHtml = graficosPreguntas.length
+      ? graficosPreguntas.map((g) => {
+          const colorBarra = g.pct >= 80 ? "#16a34a" : (g.pct >= 60 ? "#d97706" : "#dc2626");
+          return `
+            <div style="margin-bottom:10px;">
+              <div style="display:flex; justify-content:space-between; font-size:0.82rem; margin-bottom:4px;">
+                <span><strong>P${g.numero}:</strong> ${escaparHTMLCap(g.pregunta)}</span>
+                <strong style="color:${colorBarra};">${g.pct.toFixed(1)}%</strong>
+              </div>
+              <div style="width:100%; height:10px; background:#e2e8f0; border-radius:999px; overflow:hidden;">
+                <div style="width:${Math.min(100, Math.max(0, g.pct))}%; height:100%; background:${colorBarra};"></div>
+              </div>
+            </div>
+          `;
+        }).join("")
+      : `<p class="muted" style="font-size:0.82rem;">Promedio general de acierto: <strong>${promedioAcierto.toFixed(1)}%</strong></p>`;
+
+    const respondidosHtml = respondidosList.length
+      ? respondidosList.map((r) => {
+          const respTexto = Array.isArray(r.respuestas) && r.respuestas.length
+            ? r.respuestas.map((item, i) => `<div>• ${escaparHTMLCap(item.preguntaTexto || `P${i + 1}`)}: <strong>${escaparHTMLCap(item.respuestaTexto || item.opcionId || "-")}</strong></div>`).join("")
+            : `<div class="muted">Sin detalle de respuestas</div>`;
+          return `
+            <div style="border:1px solid #cbd5e1; border-radius:8px; padding:10px; margin-bottom:8px; background:#f8fafc; font-size:0.82rem;">
+              <div style="display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+                <strong>${escaparHTMLCap(r.nombre)}</strong>
+                <span style="font-weight:700; color:#040B5D;">Resultado: ${r.porcentaje.toFixed(1)}%</span>
+              </div>
+              <div class="muted">Cargo: ${escaparHTMLCap(r.cargo)} · Fecha: ${escaparHTMLCap(formatearFechaDDMMAAAA(r.fecha))} ${escaparHTMLCap(r.hora)}</div>
+              <div style="margin-top:6px;">${respTexto}</div>
+            </div>
+          `;
+        }).join("")
+      : `<p class="empty-msg">Nadie ha respondido esta capacitación todavía.</p>`;
+
+    const faltantesHtml = faltantesList.length
+      ? `<ul style="padding-left:18px; font-size:0.84rem; margin-top:6px;">
+          ${faltantesList.map((f) => `<li style="margin-bottom:4px;"><strong>${escaparHTMLCap(f.nombre)}</strong> — ${escaparHTMLCap(f.cargo)}</li>`).join("")}
+        </ul>`
+      : `<p style="color:#16a34a; font-weight:700; font-size:0.85rem;">✅ Todos los destinatarios ya respondieron (100%).</p>`;
+
+    root.innerHTML = `
+      <div class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+          <h2 style="margin:0;">📊 ${escaparHTMLCap(cap.titulo || "Capacitación")}</h2>
+          <button type="button" class="btn-back" onclick="cargarModuloCapacitaciones()">Volver</button>
+        </div>
+        <p class="muted" style="margin-top:6px;">${escaparHTMLCap(cap.descripcion || "")}</p>
+
+        <div style="margin-top:12px;">
+          <div style="display:flex; justify-content:space-between; font-size:0.85rem; font-weight:700; color:#040B5D; margin-bottom:6px;">
+            <span>Progreso de respuestas (${respondidosList.length} de ${listaDestinatarios.length || respondidosList.length})</span>
+            <span>${progresoPct.toFixed(1)}%</span>
+          </div>
+          <div style="width:100%; height:14px; background:#e2e8f0; border-radius:999px; overflow:hidden;">
+            <div style="width:${progresoPct}%; height:100%; background:#27ae60; transition:width 0.3s ease;"></div>
+          </div>
+        </div>
+
+        <div style="margin-top:16px; padding:12px; border:1px solid #DDC9B8; border-radius:8px; background:#fdfbf7;">
+          <h3 style="margin-top:0; font-size:0.95rem;">📈 Porcentajes de acierto y nivel de comprensión</h3>
+          <p style="font-size:0.85rem; margin-bottom:10px;">Promedio general: <strong>${promedioAcierto.toFixed(1)}%</strong> — ${diagnosticoComprension}</p>
+          ${barrasPreguntasHtml}
+        </div>
+
+        <div style="margin-top:14px;">
+          <button type="button" class="btn-primary" style="background:#27ae60;" onclick="exportarExcelCapacitacion()">
+            📥 Descargar informe en Excel (.xls)
+          </button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>✅ Quienes ya respondieron (${respondidosList.length})</h3>
+        ${respondidosHtml}
+      </div>
+
+      <div class="card">
+        <h3>⏳ Quienes faltan por responder (${faltantesList.length})</h3>
+        ${faltantesHtml}
+      </div>
+    `;
+  } catch (err) {
+    console.error("Error cargando seguimiento de capacitación:", err);
+    root.innerHTML = `
+      <div class="card">
+        <p>No fue posible cargar los resultados de la capacitación.</p>
+        <button type="button" class="btn-primary" onclick="cargarModuloCapacitaciones()">Volver</button>
+      </div>
+    `;
+  }
+}
+
+function exportarExcelCapacitacion() {
+  const inf = window._ultimoInformeCapacitacion;
+  if (!inf) {
+    alert("No hay datos de informe disponibles para exportar.");
+    return;
+  }
+
+  const filasRespondidos = (inf.respondidosList || []).map((r) => {
+    const respResumen = (r.respuestas || [])
+      .map((item, i) => `${item.preguntaTexto || "P" + (i + 1)}: ${item.respuestaTexto || item.opcionId || ""}`)
+      .join(" | ");
+    return `
+      <tr>
+        <td>Respondido</td>
+        <td>${escaparHTMLCap(r.nombre)}</td>
+        <td>${escaparHTMLCap(r.cargo)}</td>
+        <td>${escaparHTMLCap(r.fecha)}</td>
+        <td>${escaparHTMLCap(r.hora)}</td>
+        <td>${Number(r.porcentaje || 0).toFixed(1)}%</td>
+        <td>${escaparHTMLCap(respResumen)}</td>
+      </tr>
+    `;
+  }).join("");
+
+  const filasFaltantes = (inf.faltantesList || []).map((f) => `
+    <tr>
+      <td>Pendiente</td>
+      <td>${escaparHTMLCap(f.nombre)}</td>
+      <td>${escaparHTMLCap(f.cargo)}</td>
+      <td>-</td>
+      <td>-</td>
+      <td>0.0%</td>
+      <td>Sin responder</td>
+    </tr>
+  `).join("");
+
+  const filasAciertoPregunta = (inf.graficosPreguntas || []).map((g) => `
+    <tr>
+      <td colspan="5">Pregunta ${g.numero}: ${escaparHTMLCap(g.pregunta)}</td>
+      <td>${Number(g.pct || 0).toFixed(1)}%</td>
+      <td>${g.pct >= 80 ? "Comprendido" : "Reforzar"}</td>
+    </tr>
+  `).join("");
+
+  const htmlExcel = `
+    <html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
+    <head><meta charset="UTF-8"></head>
+    <body>
+      <table border="1">
+        <thead>
+          <tr><th colspan="7">Capacitación: ${escaparHTMLCap(inf.titulo)} | Progreso: ${inf.progresoPct}% | Promedio Acierto: ${inf.promedioAcierto}%</th></tr>
+          <tr>
+            <th>Estado</th>
+            <th>Nombre</th>
+            <th>Cargo</th>
+            <th>Fecha</th>
+            <th>Hora</th>
+            <th>Resultado / Acierto</th>
+            <th>Respuestas / Observación</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${filasRespondidos}
+          ${filasFaltantes}
+          ${filasAciertoPregunta ? `<tr><th colspan="7">Acierto por pregunta</th></tr>${filasAciertoPregunta}` : ""}
+        </tbody>
+      </table>
+    </body>
+    </html>
+  `;
+
+  const blob = new Blob([htmlExcel], { type: "application/vnd.ms-excel;charset=utf-8;" });
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(blob);
+  link.download = `capacitacion_${String(inf.titulo || "reporte").replace(/[^a-zA-Z0-9_-]/g, "_")}_${obtenerFechaLocalYYYYMMDD()}.xls`;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
 }
 
 function horaActualHHMM() {
@@ -2513,12 +3108,14 @@ function guardarCierreJornada() {
 function renderTarjetaDiaCerrado(j) {
   const c = normalizarCalculoJornada(j, j.calculo || {});
   const fechaBonita = formatearFechaDDMMAAAA(j.fecha);
-  const tieneInicio = esUrlImagenValida(j.fotoInicio);
-  const tieneFin = esUrlImagenValida(j.fotoFin);
+  const fotoInicioUrl = normalizarUrlMedia(j.fotoInicio);
+  const fotoFinUrl = normalizarUrlMedia(j.fotoFin);
+  const tieneInicio = esUrlImagenValida(fotoInicioUrl);
+  const tieneFin = esUrlImagenValida(fotoFinUrl);
   const fotosHtml = `
     <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px;">
-      ${tieneInicio ? `<div style="border: 1px solid #cbd5e1; border-radius: 6px; padding: 4px; background: #fff;"><div style="font-size: 0.72rem; font-weight: 700; color: #040B5D; margin-bottom: 4px;">Foto Inicio</div><img src="${j.fotoInicio}" alt="Inicio" style="width: 100%; height: auto; border-radius: 4px; display: block;"></div>` : ""}
-      ${tieneFin ? `<div style="border: 1px solid #cbd5e1; border-radius: 6px; padding: 4px; background: #fff;"><div style="font-size: 0.72rem; font-weight: 700; color: #c2410c; margin-bottom: 4px;">Foto Cierre</div><img src="${j.fotoFin}" alt="Cierre" style="width: 100%; height: auto; border-radius: 4px; display: block;"></div>` : ""}
+      ${tieneInicio ? `<div style="border: 1px solid #cbd5e1; border-radius: 6px; padding: 4px; background: #fff;"><div style="font-size: 0.72rem; font-weight: 700; color: #040B5D; margin-bottom: 4px;">Foto Inicio</div><img src="${fotoInicioUrl}" alt="Inicio" style="width: 100%; height: auto; border-radius: 4px; display: block;"></div>` : ""}
+      ${tieneFin ? `<div style="border: 1px solid #cbd5e1; border-radius: 6px; padding: 4px; background: #fff;"><div style="font-size: 0.72rem; font-weight: 700; color: #c2410c; margin-bottom: 4px;">Foto Cierre</div><img src="${fotoFinUrl}" alt="Cierre" style="width: 100%; height: auto; border-radius: 4px; display: block;"></div>` : ""}
     </div>
   `;
 
@@ -3176,7 +3773,9 @@ function abrirModalAuditoria(id) {
   const valorPagar = Number(c.valorPagar || 0);
   document.getElementById("auditoria-titulo-txt").innerText = `Auditoría · ${j.empleadoNombre}`;
 
-  const novValidas = Array.isArray(j.fotosNovedades) ? j.fotosNovedades.filter(esUrlImagenValida) : [];
+  const novValidas = Array.isArray(j.fotosNovedades)
+    ? j.fotosNovedades.map(normalizarUrlMedia).filter(esUrlImagenValida)
+    : [];
   const novHtml = novValidas.length
     ? `<div class="audit-grid">${novValidas.map((f, i) => `
         <div class="audit-photo-card">
@@ -3187,18 +3786,21 @@ function abrirModalAuditoria(id) {
       `).join("")}</div>`
     : `<p class="muted">Sin fotos adicionales de novedad.</p>`;
 
-  const inicioCardHtml = esUrlImagenValida(j.fotoInicio)
+  const fotoInicioUrl = normalizarUrlMedia(j.fotoInicio);
+  const fotoFinUrl = normalizarUrlMedia(j.fotoFin);
+
+  const inicioCardHtml = esUrlImagenValida(fotoInicioUrl)
     ? `<div class="audit-photo-card">
         <strong>Foto de Inicio (Apertura)</strong>
-        <img src="${j.fotoInicio}" alt="Foto Inicio" onclick="abrirVisorFoto('Foto de Inicio · ${j.empleadoNombre}', this.src)">
+        <img src="${fotoInicioUrl}" alt="Foto Inicio" onclick="abrirVisorFoto('Foto de Inicio · ${j.empleadoNombre}', this.src)">
         <button type="button" class="btn-secondary-small" style="width: 100%; margin-top: 6px;" onclick="abrirVisorFoto('Foto de Inicio · ${j.empleadoNombre}', this.previousElementSibling.src)">🔍 Ver completa</button>
       </div>`
     : `<div class="audit-photo-card"><strong>Foto de Inicio (Apertura)</strong><p class="muted" style="margin-top:8px;">Respaldada en Google Drive</p></div>`;
 
-  const finCardHtml = esUrlImagenValida(j.fotoFin)
+  const finCardHtml = esUrlImagenValida(fotoFinUrl)
     ? `<div class="audit-photo-card">
         <strong>Foto de Cierre (Finalización)</strong>
-        <img src="${j.fotoFin}" alt="Foto Fin" onclick="abrirVisorFoto('Foto de Cierre · ${j.empleadoNombre}', this.src)">
+        <img src="${fotoFinUrl}" alt="Foto Fin" onclick="abrirVisorFoto('Foto de Cierre · ${j.empleadoNombre}', this.src)">
         <button type="button" class="btn-secondary-small" style="width: 100%; margin-top: 6px;" onclick="abrirVisorFoto('Foto de Cierre · ${j.empleadoNombre}', this.previousElementSibling.src)">🔍 Ver completa</button>
       </div>`
     : `<div class="audit-photo-card"><strong>Foto de Cierre (Finalización)</strong><p class="muted" style="margin-top:8px;">Respaldada en Google Drive</p></div>`;
@@ -3224,12 +3826,13 @@ function abrirModalAuditoria(id) {
 }
 
 function abrirVisorFoto(titulo, src) {
-  if (!src) return;
+  const urlFinal = normalizarUrlMedia(src);
+  if (!urlFinal) return;
   const modal = document.getElementById("modalVisorFoto");
   const tituloEl = document.getElementById("visor-foto-titulo");
   const imgEl = document.getElementById("visor-foto-img");
   if (tituloEl) tituloEl.innerText = titulo || "Vista Ampliada";
-  if (imgEl) imgEl.src = src;
+  if (imgEl) imgEl.src = urlFinal;
   if (modal) modal.classList.remove("hidden");
 }
 
@@ -4251,7 +4854,6 @@ function purgeSyncedTasks() {
     localStorage.setItem("ayax_tasks_db", JSON.stringify(savedTasks));
   }
 }
-
 
 
 
