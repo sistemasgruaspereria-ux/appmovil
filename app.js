@@ -923,6 +923,7 @@ function switchTab(tab) {
   if (tab === "finalizadas") filterFinalized();
   if (tab === "contabilidad") sincronizarJornadasDesdeNube(renderReporteContabilidad);
   if (tab === "capacitaciones" && typeof cargarModuloCapacitaciones === "function") {
+    actualizarBadgeCapacitaciones(0);
     cargarModuloCapacitaciones();
   }
 }
@@ -941,6 +942,90 @@ function escaparHTMLCap(valor) {
     '"': "&quot;",
     "'": "&#39;"
   })[caracter]);
+}
+
+function obtenerClaveVistosCap(usuario) {
+  const idUsuario = usuario?.phone || usuario?.id || usuario?.name || "anonimo";
+  return `ayax_cap_vistas_${idUsuario}`;
+}
+
+function obtenerIdsVistosCap(usuario) {
+  try {
+    const raw = localStorage.getItem(obtenerClaveVistosCap(usuario));
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed.map(String) : [];
+  } catch {
+    return [];
+  }
+}
+
+function marcarCapacitacionesComoVistas(usuario, ids = []) {
+  try {
+    const actuales = new Set(obtenerIdsVistosCap(usuario));
+    ids.forEach((id) => {
+      if (id !== undefined && id !== null && String(id).trim() !== "") {
+        actuales.add(String(id));
+      }
+    });
+    localStorage.setItem(obtenerClaveVistosCap(usuario), JSON.stringify([...actuales]));
+  } catch (e) {
+    console.warn("No se pudo guardar el estado de vistas:", e);
+  }
+}
+
+function contarCapacitacionesNuevas(listaPendientes = [], usuario = null) {
+  const vistas = new Set(obtenerIdsVistosCap(usuario));
+  return (listaPendientes || []).filter((cap) => !vistas.has(String(cap.id)));
+}
+
+function actualizarBadgeCapacitaciones(cantidadNuevas = 0) {
+  const badge = document.getElementById("badge-capacitaciones-nuevas");
+  if (!badge) return;
+
+  if (cantidadNuevas > 0) {
+    badge.textContent = cantidadNuevas > 99 ? "99+" : String(cantidadNuevas);
+    badge.style.display = "inline-flex";
+  } else {
+    badge.textContent = "0";
+    badge.style.display = "none";
+  }
+}
+
+function renderBannerNovedadesCapacitaciones(nuevas = []) {
+  if (!nuevas || nuevas.length === 0) return "";
+
+  const texto =
+    nuevas.length === 1
+      ? `Tienes 1 capacitación nueva asignada: "${escaparHTMLCap(nuevas[0].titulo || "Nueva capacitación")}".`
+      : `Tienes ${nuevas.length} capacitaciones nuevas asignadas por realizar.`;
+
+  return `
+    <div class="card" style="border-left: 4px solid #2563eb; background: #eff6ff; margin-bottom: 12px; padding: 12px 16px;">
+      <strong>🔔 ¡Novedad!</strong>
+      <p style="margin: 4px 0 0 0;">${texto}</p>
+    </div>
+  `;
+}
+
+async function refrescarBadgeCapacitacionesInicial() {
+  const usuario = JSON.parse(localStorage.getItem("usuario_activo") || "null");
+  if (!usuario?.phone) return;
+  const rol = normalizarTexto(usuario.role);
+  if (rol === "capacitaciones" || rol === "admin" || rol === "administrador") {
+    actualizarBadgeCapacitaciones(0);
+    return;
+  }
+  try {
+    const resp = await fetch("/api/capacitaciones?empleadoId=" + encodeURIComponent(usuario.phone));
+    if (!resp.ok) return;
+    const data = await resp.json();
+    const listaRaw = Array.isArray(data) ? data : (data.capacitaciones || []);
+    const pendientes = listaRaw.filter((c) => normalizarTexto(c.estado_empleado) !== "completada");
+    const nuevas = contarCapacitacionesNuevas(pendientes, usuario);
+    actualizarBadgeCapacitaciones(nuevas.length);
+  } catch {
+    // Silencioso
+  }
 }
 
 function renderMediaCapacitacionHTML(archivos = []) {
@@ -1120,119 +1205,7 @@ async function verVistaPreviaCapacitacionGuardada(capacitacionId) {
   }
 }
 
-async function cargarModuloCapacitaciones() {
-  const root = document.getElementById("capacitaciones-root");
-  if (!root) return;
-  const usuario = JSON.parse(localStorage.getItem("usuario_activo") || "null");
-  if (!usuario) {
-    root.textContent = "Debes iniciar sesión para ver las capacitaciones.";
-    return;
-  }
 
-  const rol = normalizarTexto(usuario.role);
-  const esGestor = rol === "capacitaciones";
-  const esAdmin = rol === "admin" || rol === "administrador";
-  const puedeGestionar = esGestor || esAdmin;
-
-  root.innerHTML = `
-    <div class="card">
-      <h2>🎓 Capacitaciones AYAX</h2>
-      <p>Cargando capacitaciones...</p>
-    </div>
-  `;
-
-  try {
-    const url = puedeGestionar
-      ? "/api/capacitaciones"
-      : "/api/capacitaciones?empleadoId=" + encodeURIComponent(usuario.phone);
-    const respuesta = await fetch(url);
-    if (!respuesta.ok) {
-      throw new Error("No fue posible consultar las capacitaciones.");
-    }
-    const dataApi = await respuesta.json();
-    const capacitacionesRaw = Array.isArray(dataApi) ? dataApi : (dataApi.capacitaciones || []);
-    cacheCapacitacionesLista = capacitacionesRaw;
-
-    const capacitaciones = puedeGestionar
-      ? capacitacionesRaw
-      : capacitacionesRaw.filter((c) => normalizarTexto(c.estado_empleado) !== "completada");
-
-    let contenido = `
-      <div class="card">
-        <h2>🎓 Capacitaciones AYAX</h2>
-        <p>Bienvenido, ${escaparHTMLCap(usuario.name)}.</p>
-      </div>
-    `;
-
-    if (puedeGestionar) {
-      contenido += `
-        <div class="card">
-          <h3>Gestión de capacitaciones</h3>
-          <p>Crea, modifica, elimina, previsualiza y consulta resultados de las capacitaciones.</p>
-          <button
-            type="button"
-            class="btn-primary"
-            onclick="mostrarFormularioCapacitacion()"
-          >
-            ➕ Crear nueva capacitación
-          </button>
-          <div id="formulario-capacitacion"></div>
-        </div>
-      `;
-    }
-
-    if (!capacitaciones.length) {
-      contenido += `
-        <div class="card">
-          <p class="empty-msg">${
-            puedeGestionar
-              ? "No hay capacitaciones creadas por el momento."
-              : "¡Estás al día! No tienes capacitaciones pendientes por resolver."
-          }</p>
-        </div>
-      `;
-    } else {
-      contenido += capacitaciones.map((c) => {
-        const idEsc = escaparHTMLCap(c.id);
-        const destEsc = escaparHTMLCap(c.destinatario_id || "");
-        if (puedeGestionar) {
-          return `
-            <div class="card" style="margin-bottom:12px;">
-              <h3>${escaparHTMLCap(c.titulo)}</h3>
-              <p>${escaparHTMLCap(c.descripcion || "")}</p>
-              <p><strong>Audiencia:</strong> ${escaparHTMLCap(c.audiencia || "todos")} · <strong>Fecha evaluación:</strong> ${escaparHTMLCap(c.fecha_evaluacion || c.fechaEvaluacion || "")}</p>
-              <div style="display:flex; flex-wrap:wrap; gap:8px; margin-top:10px;">
-                <button type="button" class="btn-primary" style="width:auto;" onclick="verSeguimientoCapacitacion('${idEsc}')">📊 Resultados y seguimiento</button>
-                <button type="button" class="btn-secondary-small" onclick="verVistaPreviaCapacitacionGuardada('${idEsc}')">👁️ Ver como empleado</button>
-                <button type="button" class="btn-secondary-small" onclick="editarCapacitacionExistente('${idEsc}')">✏️ Modificar</button>
-                <button type="button" class="btn-danger-small" style="margin-top:0;" onclick="eliminarCapacitacionExistente('${idEsc}')">🗑️ Eliminar</button>
-              </div>
-            </div>
-          `;
-        }
-        return `
-          <div class="card" style="margin-bottom:12px;">
-            <h3>${escaparHTMLCap(c.titulo)}</h3>
-            <p>${escaparHTMLCap(c.descripcion || "")}</p>
-            <p><strong>Fecha de evaluación:</strong> ${escaparHTMLCap(c.fecha_evaluacion || c.fechaEvaluacion || "")}</p>
-            <button type="button" class="btn-primary" onclick="abrirCapacitacion('${idEsc}', '${destEsc}')">▶ Iniciar capacitación</button>
-          </div>
-        `;
-      }).join("");
-    }
-
-    root.innerHTML = contenido;
-  } catch (error) {
-    console.error("Error cargando capacitaciones:", error);
-    root.innerHTML = `
-      <div class="card">
-        <h2>🎓 Capacitaciones AYAX</h2>
-        <p>No fue posible cargar las capacitaciones.</p>
-        <p>Verifica la conexión con el servidor.</p>
-      </div>
-    `;
-  }
-}
 
 async function abrirCapacitacion(capacitacionId, destinatarioId) {
   const root = document.getElementById("capacitaciones-root");
@@ -4920,5 +4893,4 @@ function purgeSyncedTasks() {
     localStorage.setItem("ayax_tasks_db", JSON.stringify(savedTasks));
   }
 }
-
 
