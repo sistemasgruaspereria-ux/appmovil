@@ -62,7 +62,7 @@ let defaultUsers = [
   },
   {
     phone: "3100000000",
-    pin: "1234",
+    pin: "1232",
     name: "Coordinación Proyectos",
     role: "proyectos",
     cargo: "Proyectos",
