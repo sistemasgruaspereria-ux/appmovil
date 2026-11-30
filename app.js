@@ -22,10 +22,11 @@ const FESTIVOS_COLOMBIA = new Set([
   "2029-07-09", "2029-07-20", "2029-08-07", "2029-08-20", "2029-10-15",
   "2029-11-05", "2029-11-12", "2029-12-08", "2029-12-25"
 ]);
+
 // URL de Google Apps Script para subir evidencias fotográficas a Google Drive
 const GOOGLE_DRIVE_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbxB3dWKSBCKLzWoS9se7b3ay4DVJhtIN7ZxtogGD5L34SqXuEculHUOayDcDBY2SGY_/exec";
-// Usuarios y roles base
 
+// Usuarios y roles base
 let defaultUsers = [
   {
     phone: "3217293985",
@@ -61,7 +62,7 @@ let defaultUsers = [
   },
   {
     phone: "3100000000",
-    pin: "1234",
+    pin: "1232",
     name: "Coordinación Proyectos",
     role: "proyectos",
     cargo: "Proyectos",
@@ -317,7 +318,6 @@ let defaultUsers = [
   }
 ];
 
-
 let defaultOperadores = [
   "Cristian Camilo Rodas Grajales", "Daniel Antonio Rodas Jaramillo", "Diógenes Marín Franco",
   "Duban Alberto Rodriguez Castañeda", "Edixon Giovanni Alvarado Villada", "Giovanni Antonio Ocampo Cano",
@@ -329,6 +329,7 @@ let defaultOperadores = [
   "Uriel González Ocampo", "Víctor Fernando Ocampo Amaya", "Wilfer Alberto Sepulveda Restrepo",
   "Willer Alexis Quintero Hurtado", "Wilmar Diovany Muñoz Giraldo", "Yeison Alberson Morales Uribe"
 ];
+
 let defaultAparejadores = [
   "Andrés Camilo Montes Alzate", "Andrés Felipe Gonzalez Ruiz", "Andrés Felipe Ospina Zapata",
   "Arley Cano Vergara", "Brandon Estiven Tapasco Piñeros", "Didier Roberto Orejuela Henao",
@@ -336,6 +337,7 @@ let defaultAparejadores = [
   "Jhonathan Arredondo Ossa", "Jonathan Steven Trujillo Taborda", "Juan Daniel Gómez Morales",
   "Juan José Arango Gallego", "Luis Fernando Tangarife Moncada"
 ];
+
 let defaultVehiculos = [
   { categoria: "Grúa", etiqueta: "#29 TADANO 70 TON", modelo: "TADANO/TADANO 70 TON", combustible: "Eléctrico" },
   { categoria: "Alquiladas", etiqueta: "ALQUILADAS #45", modelo: "Foton/4612 Aumark", combustible: "Gasolina" },
@@ -382,6 +384,7 @@ let defaultVehiculos = [
   { categoria: "Tractocamión", etiqueta: "TRACTOCAMIÓN # 8", modelo: "Foton/4612 Aumark", combustible: "Gasolina" },
   { categoria: "Tractocamión", etiqueta: "TRACTOCAMIÓN #9", modelo: "Foton/Tractocamión AUMAN EST 6x4", combustible: "Diésel" }
 ];
+
 // Variables globales de estado
 let totalDaysCreated = 0;
 let currentActiveTaskId = null;
@@ -394,131 +397,81 @@ let ultimoReporteFilasConta = [];
 let ultimoReporteTipoConta = "horarios";
 let ultimaJornadaAbiertaId = null;
 let tabRedesActiva = "pendientes";
+
 // ==========================================
 // SUBIDA DIRECTA DE FOTOS A GOOGLE DRIVE
 // ==========================================
-
 function esUrlImagenValida(valor) {
-    if (!valor || typeof valor !== "string") return false;
-
-    const v = valor.trim();
-
-    return v.startsWith("data:image/") ||
-           v.startsWith("http://") ||
-           v.startsWith("https://");
+  if (!valor || typeof valor !== "string") return false;
+  const v = valor.trim();
+  return v.startsWith("data:image/") ||
+         v.startsWith("http://") ||
+         v.startsWith("https://");
 }
 
 // ==========================================
 // SUBIDA DE IMAGENES Y VIDEOS A GOOGLE DRIVE
 // ==========================================
-
-async function subirArchivoADrive(
-    archivoBase64,
-    nombreArchivo,
-    mimeTypeOpcional
-) {
-    if (!archivoBase64 || typeof archivoBase64 !== "string") {
-        return null;
+async function subirArchivoADrive(archivoBase64, nombreArchivo, mimeTypeOpcional) {
+  if (!archivoBase64 || typeof archivoBase64 !== "string") {
+    return null;
+  }
+  if (archivoBase64.startsWith("http://") || archivoBase64.startsWith("https://")) {
+    return archivoBase64;
+  }
+  if (!navigator.onLine) {
+    console.warn("No hay conexión para subir el archivo.");
+    return null;
+  }
+  const coincidencia = archivoBase64.match(/^data:([^;,]+);base64,/);
+  const mimeType = coincidencia?.[1] || mimeTypeOpcional || "";
+  const tiposPermitidos = [
+    "image/jpeg",
+    "image/png",
+    "image/webp",
+    "image/gif",
+    "video/mp4",
+    "video/webm",
+    "video/quicktime"
+  ];
+  if (!tiposPermitidos.includes(mimeType)) {
+    console.warn("Tipo de archivo no permitido:", mimeType);
+    return null;
+  }
+  if (!archivoBase64.startsWith("data:")) {
+    console.warn("El archivo no tiene formato Data URL.");
+    return null;
+  }
+  try {
+    const respuesta = await fetch(GOOGLE_DRIVE_SCRIPT_URL, {
+      method: "POST",
+      headers: {
+        "Content-Type": "text/plain;charset=utf-8"
+      },
+      body: JSON.stringify({
+        base64: archivoBase64,
+        fileName: nombreArchivo || `Archivo_Ayax_${Date.now()}`,
+        mimeType: mimeType
+      })
+    });
+    const data = await respuesta.json();
+    if (data && data.status === "success" && data.url) {
+      return data.url;
     }
-
-    // Si ya es una URL, no volver a subir
-    if (
-        archivoBase64.startsWith("http://") ||
-        archivoBase64.startsWith("https://")
-    ) {
-        return archivoBase64;
-    }
-
-    if (!navigator.onLine) {
-        console.warn("No hay conexión para subir el archivo.");
-        return null;
-    }
-
-    // Detectar MIME desde el Data URL
-    const coincidencia = archivoBase64.match(
-        /^data:([^;,]+);base64,/
-    );
-
-    const mimeType =
-        coincidencia?.[1] ||
-        mimeTypeOpcional ||
-        "";
-
-    const tiposPermitidos = [
-        "image/jpeg",
-        "image/png",
-        "image/webp",
-        "image/gif",
-        "video/mp4",
-        "video/webm",
-        "video/quicktime"
-    ];
-
-    if (!tiposPermitidos.includes(mimeType)) {
-        console.warn("Tipo de archivo no permitido:", mimeType);
-        return null;
-    }
-
-    // Validar que sea un Data URL Base64
-    if (!archivoBase64.startsWith("data:")) {
-        console.warn("El archivo no tiene formato Data URL.");
-        return null;
-    }
-
-    try {
-        const respuesta = await fetch(GOOGLE_DRIVE_SCRIPT_URL, {
-            method: "POST",
-            headers: {
-                "Content-Type": "text/plain;charset=utf-8"
-            },
-            body: JSON.stringify({
-                base64: archivoBase64,
-                fileName: nombreArchivo ||
-                    `Archivo_Ayax_${Date.now()}`,
-                mimeType: mimeType
-            })
-        });
-
-        const data = await respuesta.json();
-
-        if (
-            data &&
-            data.status === "success" &&
-            data.url
-        ) {
-            return data.url;
-        }
-
-        console.warn(
-            "Error de respuesta de Google Drive:",
-            data
-        );
-
-        return null;
-
-    } catch (error) {
-        console.error(
-            "Error al subir archivo a Google Drive:",
-            error
-        );
-
-        return null;
-    }
+    console.warn("Error de respuesta de Google Drive:", data);
+    return null;
+  } catch (error) {
+    console.error("Error al subir archivo a Google Drive:", error);
+    return null;
+  }
 }
 
 // Mantener compatibilidad con las jornadas actuales
 async function subirImagenADrive(imagenBase64, nombreArchivo) {
-    if (
-        typeof imagenBase64 !== "string" ||
-        !imagenBase64.startsWith("data:image/")
-    ) {
-        return null;
-    }
-
-    return await subirArchivoADrive(
-        imagenBase64,
-        nombreArchivo
-    );
+  if (typeof imagenBase64 !== "string" || !imagenBase64.startsWith("data:image/")) {
+    return null;
+  }
+  return await subirArchivoADrive(imagenBase64, nombreArchivo);
 }
 
 async function resolverFotosJornadaParaDrive(jornada) {
@@ -526,24 +479,23 @@ async function resolverFotosJornadaParaDrive(jornada) {
   const slugEmpleado = String(copia.empleadoNombre || copia.empleadoId || "Operario")
     .replace(/[^a-zA-Z0-9_-]/g, "_");
   const fechaTag = copia.fecha || obtenerFechaLocalYYYYMMDD();
+
   if (copia.fotoInicio && copia.fotoInicio.startsWith("data:image")) {
     const urlInicio = await subirImagenADrive(
       copia.fotoInicio,
       `Inicio_${slugEmpleado}_${fechaTag}_${copia.id}.jpg`
     );
-    if (urlInicio) {
-      copia.fotoInicio = urlInicio;
-    }
+    if (urlInicio) copia.fotoInicio = urlInicio;
   }
+
   if (copia.fotoFin && copia.fotoFin.startsWith("data:image")) {
     const urlFin = await subirImagenADrive(
       copia.fotoFin,
       `Cierre_${slugEmpleado}_${fechaTag}_${copia.id}.jpg`
     );
-    if (urlFin) {
-      copia.fotoFin = urlFin;
-    }
+    if (urlFin) copia.fotoFin = urlFin;
   }
+
   if (Array.isArray(copia.fotosNovedades) && copia.fotosNovedades.length > 0) {
     const nuevasNov = [];
     for (let i = 0; i < copia.fotosNovedades.length; i++) {
@@ -560,8 +512,10 @@ async function resolverFotosJornadaParaDrive(jornada) {
     }
     copia.fotosNovedades = nuevasNov;
   }
+
   return copia;
 }
+
 function prepararPayloadLigeroParaNeon(jornada) {
   const fotoInicioNeon =
     jornada.fotoInicio && (jornada.fotoInicio.startsWith("http://") || jornada.fotoInicio.startsWith("https://"))
@@ -574,6 +528,7 @@ function prepararPayloadLigeroParaNeon(jornada) {
   const novedadesNeon = Array.isArray(jornada.fotosNovedades)
     ? jornada.fotosNovedades.filter((f) => typeof f === "string" && (f.startsWith("http://") || f.startsWith("https://")))
     : [];
+
   return {
     ...jornada,
     fotoInicio: fotoInicioNeon,
@@ -581,44 +536,29 @@ function prepararPayloadLigeroParaNeon(jornada) {
     fotosNovedades: novedadesNeon
   };
 }
+
 // ==========================================
 // PERSISTENCIA Y CATÁLOGOS
 // ==========================================
-
 function getDBUsers() {
   const local = JSON.parse(localStorage.getItem("ayax_users_db"));
-
-  // Si no existen usuarios guardados, utiliza los usuarios iniciales.
-  const usuarios = (!local || !local.length)
-    ? defaultUsers
-    : local;
-
-  // Asignar cargo automáticamente según el rol.
+  const usuarios = (!local || !local.length) ? defaultUsers : local;
   const usuariosActualizados = usuarios.map((u) => ({
     ...u,
     cargo:
       u.cargo ||
-      (
-        ["operario", "operario_horas"].includes(
-          String(u.role || "").toLowerCase()
-        )
-          ? "Operarios"
-          : "Administrativo"
-      )
+      (["operario", "operario_horas"].includes(String(u.role || "").toLowerCase())
+        ? "Operarios"
+        : "Administrativo")
   }));
-
-  // Guardar los cargos también para los usuarios que ya existían.
-  localStorage.setItem(
-    "ayax_users_db",
-    JSON.stringify(usuariosActualizados)
-  );
-
+  localStorage.setItem("ayax_users_db", JSON.stringify(usuariosActualizados));
   return usuariosActualizados;
 }
 
 function saveDBUsers(users) {
   localStorage.setItem("ayax_users_db", JSON.stringify(users));
 }
+
 function getDBOperadores() {
   const local = JSON.parse(localStorage.getItem("ayax_operadores_db"));
   if (!local || !local.length) {
@@ -627,6 +567,7 @@ function getDBOperadores() {
   }
   return local;
 }
+
 function getDBAparejadores() {
   const local = JSON.parse(localStorage.getItem("ayax_aparejadores_db"));
   if (!local || !local.length) {
@@ -635,6 +576,7 @@ function getDBAparejadores() {
   }
   return local;
 }
+
 function getDBVehiculos() {
   const local = JSON.parse(localStorage.getItem("ayax_vehiculos_db"));
   if (!local || !local.length) {
@@ -643,24 +585,29 @@ function getDBVehiculos() {
   }
   return local;
 }
+
 function getNextConsecutivoGP() {
   const seq = parseInt(localStorage.getItem("ayax_consecutivo_gp") || "1", 10);
   const code = "GP " + String(seq).padStart(4, "0");
   return { code, seq };
 }
+
 function incrementConsecutivoGP() {
   const seq = parseInt(localStorage.getItem("ayax_consecutivo_gp") || "1", 10);
   localStorage.setItem("ayax_consecutivo_gp", String(seq + 1));
 }
+
 // ==========================================
 // CONTROL DE CONECTIVIDAD Y COLA OFFLINE
 // ==========================================
 window.addEventListener("online", () => {
   sincronizarJornadasConNube();
 });
+
 window.addEventListener("offline", () => {
   console.warn("Sin conexión a internet: los registros se guardan localmente.");
 });
+
 function obtenerPendientesSyncIds() {
   try {
     const raw = JSON.parse(localStorage.getItem("ayax_pending_jornadas_ids") || "[]");
@@ -669,10 +616,12 @@ function obtenerPendientesSyncIds() {
     return [];
   }
 }
+
 function guardarPendientesSyncIds(ids) {
   const unicos = Array.from(new Set((ids || []).map(String)));
   localStorage.setItem("ayax_pending_jornadas_ids", JSON.stringify(unicos));
 }
+
 function marcarJornadaPendienteSync(id) {
   if (!id) return;
   const ids = obtenerPendientesSyncIds();
@@ -681,11 +630,13 @@ function marcarJornadaPendienteSync(id) {
     guardarPendientesSyncIds(ids);
   }
 }
+
 function desmarcarJornadaPendienteSync(id) {
   if (!id) return;
   const ids = obtenerPendientesSyncIds().filter((item) => String(item) !== String(id));
   guardarPendientesSyncIds(ids);
 }
+
 // ==========================================
 // AUTENTICACIÓN, SESIÓN Y CONTROL POR ROL
 // ==========================================
@@ -696,10 +647,12 @@ function normalizarTexto(valor) {
     .toLowerCase()
     .trim();
 }
+
 function esUsuarioOperarioHoras(usuario) {
   if (!usuario) return false;
   return normalizarTexto(usuario.role) === "operario_horas";
 }
+
 function loginUser(phone, pin) {
   const cleanPhone = String(phone || "").trim();
   const cleanPin = String(pin || "").trim();
@@ -720,6 +673,7 @@ function loginUser(phone, pin) {
   configurarVistaPorRol(operador);
   return operador;
 }
+
 function logoutUser() {
   localStorage.removeItem("usuario_activo");
   localStorage.removeItem("token_sesion");
@@ -742,6 +696,7 @@ function logoutUser() {
   if (appContainer) appContainer.classList.add("hidden");
   if (loginScreen) loginScreen.classList.remove("hidden");
 }
+
 function setVisibilidadTab(tabKey, visible) {
   const cap = tabKey.charAt(0).toUpperCase() + tabKey.slice(1);
   const btn = document.getElementById(`btnTab${cap}`);
@@ -756,12 +711,9 @@ function setVisibilidadTab(tabKey, visible) {
   }
 }
 
-
 function configurarVistaPorRol(usuario) {
   if (!usuario) return;
-
   const rol = normalizarTexto(usuario.role);
-
   const esHoras = rol === "operario_horas";
   const esProyectos = rol === "proyectos";
   const esRedes = rol === "redes";
@@ -770,7 +722,6 @@ function configurarVistaPorRol(usuario) {
   const esAdmin = rol === "admin" || rol === "administrador";
 
   const navTabs = document.getElementById("mainNavTabs");
-
   if (navTabs) {
     navTabs.classList.toggle("hidden", esProyectos);
     navTabs.style.display = esProyectos ? "none" : "";
@@ -778,57 +729,30 @@ function configurarVistaPorRol(usuario) {
 
   setVisibilidadTab("proyectos", esProyectos || esAdmin);
   setVisibilidadTab("admin", esAdmin);
-
   setVisibilidadTab("horas", esHoras || esAdmin);
   setVisibilidadTab("diasRegistrados", esHoras || esAdmin);
   setVisibilidadTab("historial", esHoras || esAdmin);
-
   setVisibilidadTab(
     "pendientes",
     !esHoras && !esProyectos && !esConta && !esRedes && !esCapacitaciones
   );
-
   setVisibilidadTab(
     "finalizadas",
     !esHoras && !esProyectos && !esConta && !esCapacitaciones
   );
-
   setVisibilidadTab("contabilidad", esConta || esAdmin);
-
-  // La pestaña de capacitaciones estará disponible para todos.
   setVisibilidadTab("capacitaciones", true);
 
-  if (esCapacitaciones) {
-    switchTab("capacitaciones");
-    return;
-  }
-
-  if (esProyectos) {
-    switchTab("proyectos");
-    return;
-  }
-
-  if (esAdmin) {
-    switchTab("admin");
-    return;
-  }
-
-  if (esHoras) {
-    switchTab("horas");
-    return;
-  }
-
-  if (esConta) {
-    switchTab("contabilidad");
-    return;
-  }
-
+  if (esCapacitaciones) return switchTab("capacitaciones");
+  if (esProyectos) return switchTab("proyectos");
+  if (esAdmin) return switchTab("admin");
+  if (esHoras) return switchTab("horas");
+  if (esConta) return switchTab("contabilidad");
   if (esRedes) {
     switchTab("finalizadas");
     renderPanelRedesParaDanilo();
     return;
   }
-
   switchTab("pendientes");
 }
 
@@ -845,6 +769,7 @@ window.addEventListener("DOMContentLoaded", () => {
   if (navigator.onLine) {
     subirJornadasPendientes();
   }
+
   const formLogin = document.getElementById("loginForm") || document.getElementById("formLogin");
   if (formLogin) {
     formLogin.addEventListener("submit", (e) => {
@@ -854,6 +779,7 @@ window.addEventListener("DOMContentLoaded", () => {
       loginUser(phoneVal, pinVal);
     });
   }
+
   const btnLogout = document.getElementById("btn-logout");
   if (btnLogout) {
     btnLogout.addEventListener("click", (e) => {
@@ -862,6 +788,7 @@ window.addEventListener("DOMContentLoaded", () => {
       logoutUser();
     });
   }
+
   window.addEventListener("click", (e) => {
     const dropdown = document.getElementById("userDropdownMenu");
     const badge = document.getElementById("userBadge");
@@ -869,16 +796,20 @@ window.addEventListener("DOMContentLoaded", () => {
       dropdown.classList.add("hidden");
     }
   });
+
   const today = new Date();
   const hoyStr = obtenerFechaLocalYYYYMMDD(today);
   const firstDay = obtenerFechaLocalYYYYMMDD(new Date(today.getFullYear(), today.getMonth(), 1));
   const lastDay = obtenerFechaLocalYYYYMMDD(new Date(today.getFullYear(), today.getMonth() + 1, 0));
+
   if (document.getElementById("pdfStartDate")) document.getElementById("pdfStartDate").value = firstDay;
   if (document.getElementById("pdfEndDate")) document.getElementById("pdfEndDate").value = lastDay;
   if (document.getElementById("jornada-fecha")) document.getElementById("jornada-fecha").value = hoyStr;
   if (document.getElementById("filtro-fecha-inicio-conta")) document.getElementById("filtro-fecha-inicio-conta").value = firstDay;
   if (document.getElementById("filtro-fecha-fin-conta")) document.getElementById("filtro-fecha-fin-conta").value = lastDay;
+
   initEventListenersHoras();
+
   const usuarioActivo = JSON.parse(localStorage.getItem("usuario_activo"));
   if (usuarioActivo) {
     const loginScreen = document.getElementById("loginScreen");
@@ -890,10 +821,12 @@ window.addEventListener("DOMContentLoaded", () => {
     configurarVistaPorRol(usuarioActivo);
   }
 });
+
 function toggleUserMenu() {
   const dropdown = document.getElementById("userDropdownMenu");
   if (dropdown) dropdown.classList.toggle("hidden");
 }
+
 function verificarModoMantenimiento() {
   const enMantenimiento = false;
   const pantallaMantenimiento = document.getElementById("maintenance-screen");
@@ -909,105 +842,63 @@ function verificarModoMantenimiento() {
 }
 
 function switchTab(tab) {
+  const usuarioActivo = JSON.parse(localStorage.getItem("usuario_activo"));
+  const rol = normalizarTexto(usuarioActivo?.role);
+  const esAdmin = rol === "admin" || rol === "administrador";
+  const esCapacitaciones = rol === "capacitaciones";
 
-    const usuarioActivo = JSON.parse(
-        localStorage.getItem("usuario_activo")
-    );
+  if (esCapacitaciones && tab !== "capacitaciones") {
+    tab = "capacitaciones";
+  }
 
-    const rol = normalizarTexto(usuarioActivo?.role);
+  const tabsSoloHoras = ["horas", "diasRegistrados", "historial"];
+  if (tabsSoloHoras.includes(tab) && !esUsuarioOperarioHoras(usuarioActivo) && !esAdmin) {
+    tab = "pendientes";
+  }
 
-    const esAdmin = rol === "admin" || rol === "administrador";
-    const esCapacitaciones = rol === "capacitaciones";
+  const tabs = [
+    "proyectos",
+    "admin",
+    "pendientes",
+    "horas",
+    "diasRegistrados",
+    "historial",
+    "finalizadas",
+    "contabilidad",
+    "capacitaciones"
+  ];
 
-    // El gestor solo puede entrar a su módulo
-    if (esCapacitaciones && tab !== "capacitaciones") {
-        tab = "capacitaciones";
+  tabs.forEach((t) => {
+    const cap = t.charAt(0).toUpperCase() + t.slice(1);
+    const btn = document.getElementById(`btnTab${cap}`);
+    const sec = document.getElementById(`sec${cap}`);
+    if (btn) btn.classList.toggle("active", t === tab);
+    if (sec) {
+      sec.classList.toggle("hidden", t !== tab);
+      sec.classList.toggle("active", t === tab);
     }
+  });
 
-    const tabsSoloHoras = [
-        "horas",
-        "diasRegistrados",
-        "historial"
-    ];
-
-    if (
-        tabsSoloHoras.includes(tab) &&
-        !esUsuarioOperarioHoras(usuarioActivo) &&
-        !esAdmin
-    ) {
-        tab = "pendientes";
-    }
-
-    const tabs = [
-        "proyectos",
-        "admin",
-        "pendientes",
-        "horas",
-        "diasRegistrados",
-        "historial",
-        "finalizadas",
-        "contabilidad",
-        "capacitaciones"
-    ];
-
-    tabs.forEach((t) => {
-
-        const cap = t.charAt(0).toUpperCase() + t.slice(1);
-
-        const btn = document.getElementById(`btnTab${cap}`);
-        const sec = document.getElementById(`sec${cap}`);
-
-        if (btn) {
-            btn.classList.toggle("active", t === tab);
-        }
-
-        if (sec) {
-            sec.classList.toggle("hidden", t !== tab);
-            sec.classList.toggle("active", t === tab);
-        }
-
-    });
-
-    if (tab === "proyectos") renderMenuProyectos();
-
-    if (tab === "admin") renderMenuAdmin();
-
-    if (tab === "pendientes") renderTasks();
-
-    if (tab === "horas") {
-        sincronizarJornadasDesdeNube(renderVistaJornada);
-    }
-
-    if (tab === "diasRegistrados") {
-        sincronizarJornadasDesdeNube(renderListaDiasRegistrados);
-    }
-
-    if (tab === "historial") {
-        sincronizarJornadasDesdeNube(renderCarpetasHistorial);
-    }
-
-    if (tab === "finalizadas") filterFinalized();
-
-    if (tab === "contabilidad") {
-        sincronizarJornadasDesdeNube(renderReporteContabilidad);
-    }
-
-    if (tab === "capacitaciones") {
-        if (typeof cargarModuloCapacitaciones === "function") {
-            cargarModuloCapacitaciones();
-        }
-    }
+  if (tab === "proyectos") renderMenuProyectos();
+  if (tab === "admin") renderMenuAdmin();
+  if (tab === "pendientes") renderTasks();
+  if (tab === "horas") sincronizarJornadasDesdeNube(renderVistaJornada);
+  if (tab === "diasRegistrados") sincronizarJornadasDesdeNube(renderListaDiasRegistrados);
+  if (tab === "historial") sincronizarJornadasDesdeNube(renderCarpetasHistorial);
+  if (tab === "finalizadas") filterFinalized();
+  if (tab === "contabilidad") sincronizarJornadasDesdeNube(renderReporteContabilidad);
+  if (tab === "capacitaciones" && typeof cargarModuloCapacitaciones === "function") {
+    cargarModuloCapacitaciones();
+  }
 }
 
-
+// ==========================================
+// MÓDULO DE CAPACITACIONES
+// ==========================================
 async function cargarModuloCapacitaciones() {
   const root = document.getElementById("capacitaciones-root");
   if (!root) return;
-
-  const usuario = JSON.parse(
-    localStorage.getItem("usuario_activo") || "null"
-  );
-
+  const usuario = JSON.parse(localStorage.getItem("usuario_activo") || "null");
   if (!usuario) {
     root.textContent = "Debes iniciar sesión para ver las capacitaciones.";
     return;
@@ -1027,17 +918,12 @@ async function cargarModuloCapacitaciones() {
   try {
     const url = (esGestor || esAdmin)
       ? "/api/capacitaciones"
-      : "/api/capacitaciones?empleadoId=" +
-        encodeURIComponent(usuario.phone);
-
+      : "/api/capacitaciones?empleadoId=" + encodeURIComponent(usuario.phone);
     const respuesta = await fetch(url);
-
     if (!respuesta.ok) {
       throw new Error("No fue posible consultar las capacitaciones.");
     }
-
     const capacitaciones = await respuesta.json();
-
     const escapar = (valor) =>
       String(valor ?? "").replace(/[&<>"']/g, (caracter) => ({
         "&": "&amp;",
@@ -1058,8 +944,7 @@ async function cargarModuloCapacitaciones() {
       contenido += `
         <div class="card">
           <h3>Gestión de capacitaciones</h3>
-          <p>Crear, asigna y consulta capacitaciones.</p>
-
+          <p>Crea, asigna y consulta capacitaciones.</p>
           <button
             type="button"
             class="btn-primary"
@@ -1067,7 +952,6 @@ async function cargarModuloCapacitaciones() {
           >
             ➕ Crear nueva capacitación
           </button>
-
           <div id="formulario-capacitacion"></div>
         </div>
       `;
@@ -1076,45 +960,33 @@ async function cargarModuloCapacitaciones() {
     if (!capacitaciones.length) {
       contenido += `
         <div class="card">
-          <p class="empty-msg">
-            No hay capacitaciones disponibles por el momento.
-          </p>
+          <p class="empty-msg">No hay capacitaciones disponibles por el momento.</p>
         </div>
       `;
     } else {
-      contenido += capacitaciones.map((c) => `
-        <div class="card" style="margin-bottom:12px;">
-          <h3>${escapar(c.titulo)}</h3>
-          <p>${escapar(c.descripcion || "")}</p>
-          <p>
-            <strong>Fecha de evaluación:</strong>
-            ${escapar(c.fecha_evaluacion)}
-          </p>
-          ${
-  c.estado_empleado
-    ? `<p><strong>Estado:</strong> ${escapar(c.estado_empleado)}</p>`
-    : ""
-}
-${
-  c.estado_empleado !== "completada"
-    ? `<button
-        type="button"
-        class="btn-primary"
-        onclick="abrirCapacitacion('${c.id}', '${c.destinatario_id}')"
-      >
-        ▶ Iniciar capacitación
-      </button>`
-    : `<p>✅ Capacitación completada</p>`
-}
-        </div>
-      `).join("");
+      contenido += capacitaciones.map((c) => {
+        const puedeIniciar = c.estado_empleado !== "completada" && c.destinatario_id;
+        return `
+          <div class="card" style="margin-bottom:12px;">
+            <h3>${escapar(c.titulo)}</h3>
+            <p>${escapar(c.descripcion || "")}</p>
+            <p><strong>Fecha de evaluación:</strong> ${escapar(c.fecha_evaluacion)}</p>
+            ${c.estado_empleado ? `<p><strong>Estado:</strong> ${escapar(c.estado_empleado)}</p>` : ""}
+            ${
+              puedeIniciar
+                ? `<button type="button" class="btn-primary" onclick="abrirCapacitacion('${escapar(c.id)}', '${escapar(c.destinatario_id)}')">▶ Iniciar capacitación</button>`
+                : c.estado_empleado === "completada"
+                  ? `<p>✅ Capacitación completada</p>`
+                  : ""
+            }
+          </div>
+        `;
+      }).join("");
     }
 
     root.innerHTML = contenido;
-
   } catch (error) {
     console.error("Error cargando capacitaciones:", error);
-
     root.innerHTML = `
       <div class="card">
         <h2>🎓 Capacitaciones AYAX</h2>
@@ -1125,29 +997,20 @@ ${
   }
 }
 
-
 async function abrirCapacitacion(capacitacionId, destinatarioId) {
   const root = document.getElementById("capacitaciones-root");
-
   if (!root) return;
-
   root.innerHTML = `
     <div class="card">
       <h2>🎓 Cargando capacitación...</h2>
     </div>
   `;
-
   try {
-    const respuesta = await fetch(
-      `/api/capacitaciones?id=${encodeURIComponent(capacitacionId)}`
-    );
-
+    const respuesta = await fetch(`/api/capacitaciones?id=${encodeURIComponent(capacitacionId)}`);
     if (!respuesta.ok) {
       throw new Error("No fue posible abrir la capacitación.");
     }
-
     const datos = await respuesta.json();
-
     const escapar = (valor) =>
       String(valor ?? "").replace(/[&<>"']/g, (caracter) => ({
         "&": "&amp;",
@@ -1177,9 +1040,7 @@ async function abrirCapacitacion(capacitacionId, destinatarioId) {
       if (archivo.tipo === "imagen") {
         contenido += `
           <div class="card">
-            <img src="${escapar(archivo.url)}"
-                 alt="${escapar(archivo.nombre || "Imagen")}"
-                 style="max-width:100%;height:auto;">
+            <img src="${escapar(archivo.url)}" alt="${escapar(archivo.nombre || "Imagen")}" style="max-width:100%;height:auto;">
           </div>
         `;
       } else if (archivo.tipo === "video") {
@@ -1204,45 +1065,27 @@ async function abrirCapacitacion(capacitacionId, destinatarioId) {
         <div class="form-group" style="margin-bottom:20px;">
           <p><strong>${indice + 1}. ${escapar(pregunta.pregunta)}</strong></p>
       `;
-
       pregunta.opciones.forEach((opcion) => {
         contenido += `
-        <label style="
-           display:flex;
-           align-items:center;
-           gap:10px;
-           margin:12px 0;
-           cursor:pointer;
-           line-height:1.5;
-         ">
-           <input
-            type="radio"
-            name="pregunta-${escapar(pregunta.id)}"
-            value="${escapar(opcion.id)}"
-            required
-            style="
-             width:18px;
-             height:18px;
-             min-width:18px;
-             margin:0;
-             flex-shrink:0;
-           "
-         >
-         <span>${escapar(opcion.opcion)}</span>
-      </label>
+          <label style="display:flex; align-items:center; gap:10px; margin:12px 0; cursor:pointer; line-height:1.5;">
+            <input
+              type="radio"
+              name="pregunta-${escapar(pregunta.id)}"
+              value="${escapar(opcion.id)}"
+              required
+              style="width:18px; height:18px; min-width:18px; margin:0; flex-shrink:0;"
+            >
+            <span>${escapar(opcion.opcion)}</span>
+          </label>
         `;
       });
-
       contenido += `</div>`;
     });
 
     contenido += `
-          <button type="submit" class="btn-primary">
-            Enviar evaluación
-          </button>
+          <button type="submit" class="btn-primary">Enviar evaluación</button>
         </form>
-        <button type="button" class="btn-secondary"
-          onclick="cargarModuloCapacitaciones()">
+        <button type="button" class="btn-secondary" onclick="cargarModuloCapacitaciones()">
           Volver a capacitaciones
         </button>
       </div>
@@ -1250,86 +1093,59 @@ async function abrirCapacitacion(capacitacionId, destinatarioId) {
 
     root.innerHTML = contenido;
 
-    document.getElementById("formulario-evaluacion")
-      .addEventListener("submit", async (evento) => {
-        evento.preventDefault();
-
-        const respuestas = preguntas.map((pregunta) => {
-          const seleccionada = document.querySelector(
-            `input[name="pregunta-${pregunta.id}"]:checked`
-          );
-
-          return {
-            preguntaId: pregunta.id,
-            opcionId: seleccionada ? seleccionada.value : null
-          };
-        });
-
-        if (respuestas.some((r) => !r.opcionId)) {
-          alert("Debes responder todas las preguntas.");
-          return;
-        }
-
-        const boton = evento.target.querySelector(
-          'button[type="submit"]'
-        );
-
-        boton.disabled = true;
-        boton.textContent = "Enviando evaluación...";
-
-        try {
-          const envio = await fetch("/api/capacitaciones", {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json"
-            },
-            body: JSON.stringify({
-              accion: "responder",
-              destinatarioId,
-              respuestas
-            })
-          });
-
-          const resultado = await envio.json();
-
-          if (!envio.ok) {
-            throw new Error(
-              resultado.error || "No se pudo enviar la evaluación."
-            );
-          }
-
-          const porcentaje = Number(
-            resultado.resultado.porcentaje
-          );
-
-          root.innerHTML = `
-            <div class="card">
-              <h2>✅ Evaluación enviada</h2>
-              <h3>Resultado: ${porcentaje.toFixed(1)}%</h3>
-              <p>Respuestas guardadas correctamente.</p>
-              <button type="button" class="btn-primary"
-                onclick="cargarModuloCapacitaciones()">
-                Volver a capacitaciones
-              </button>
-            </div>
-          `;
-        } catch (error) {
-          alert(error.message);
-          boton.disabled = false;
-          boton.textContent = "Enviar evaluación";
-        }
+    document.getElementById("formulario-evaluacion").addEventListener("submit", async (evento) => {
+      evento.preventDefault();
+      const respuestas = preguntas.map((pregunta) => {
+        const seleccionada = document.querySelector(`input[name="pregunta-${pregunta.id}"]:checked`);
+        return {
+          preguntaId: pregunta.id,
+          opcionId: seleccionada ? seleccionada.value : null
+        };
       });
-
+      if (respuestas.some((r) => !r.opcionId)) {
+        alert("Debes responder todas las preguntas.");
+        return;
+      }
+      const boton = evento.target.querySelector('button[type="submit"]');
+      boton.disabled = true;
+      boton.textContent = "Enviando evaluación...";
+      try {
+        const envio = await fetch("/api/capacitaciones", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            accion: "responder",
+            destinatarioId,
+            respuestas
+          })
+        });
+        const resultado = await envio.json();
+        if (!envio.ok) {
+          throw new Error(resultado.error || "No se pudo enviar la evaluación.");
+        }
+        const porcentaje = Number(resultado.resultado.porcentaje);
+        root.innerHTML = `
+          <div class="card">
+            <h2>✅ Evaluación enviada</h2>
+            <h3>Resultado: ${porcentaje.toFixed(1)}%</h3>
+            <p>Respuestas guardadas correctamente.</p>
+            <button type="button" class="btn-primary" onclick="cargarModuloCapacitaciones()">
+              Volver a capacitaciones
+            </button>
+          </div>
+        `;
+      } catch (error) {
+        alert(error.message);
+        boton.disabled = false;
+        boton.textContent = "Enviar evaluación";
+      }
+    });
   } catch (error) {
     console.error("Error abriendo capacitación:", error);
-
     root.innerHTML = `
       <div class="card">
         <p>${error.message}</p>
-        <button type="button" class="btn-primary"
-          onclick="cargarModuloCapacitaciones()">
-          Volver
-        </button>
+        <button type="button" class="btn-primary" onclick="cargarModuloCapacitaciones()">Volver</button>
       </div>
     `;
   }
@@ -1338,62 +1154,28 @@ async function abrirCapacitacion(capacitacionId, destinatarioId) {
 function mostrarFormularioCapacitacion() {
   const contenedor = document.getElementById("formulario-capacitacion");
   if (!contenedor) return;
-
   contenedor.innerHTML = `
     <div class="card" style="margin-top:20px;">
       <h3>📝 Nueva capacitación</h3>
-
       <label><strong>Título de la capacitación</strong></label>
-      <input
-        type="text"
-        id="cap-titulo"
-        class="form-control"
-        placeholder="Ej. Seguridad industrial"
-      >
-
+      <input type="text" id="cap-titulo" class="form-control" placeholder="Ej. Seguridad industrial">
       <br>
-
       <label><strong>Descripción</strong></label>
-      <textarea
-        id="cap-descripcion"
-        class="form-control"
-        rows="3"
-        placeholder="Describe el objetivo de la capacitación"
-      ></textarea>
-
+      <textarea id="cap-descripcion" class="form-control" rows="3" placeholder="Describe el objetivo de la capacitación"></textarea>
       <br>
-
       <label><strong>Contenido de la capacitación</strong></label>
-      <textarea
-        id="cap-contenido"
-        class="form-control"
-        rows="6"
-        placeholder="Escribe aquí el material que deben estudiar los empleados"
-      ></textarea>
-
+      <textarea id="cap-contenido" class="form-control" rows="6" placeholder="Escribe aquí el material que deben estudiar los empleados"></textarea>
       <br>
-
       <label><strong>¿A quién va dirigida?</strong></label>
       <select id="cap-audiencia" class="form-control">
-       <option value="operarios">Operarios</option>
-       <option value="administrativos">Administrativos</option>
-       <option value="todos">Todos (Operarios y Administrativos)</option>
-      </select>
         <option value="operarios">Operarios</option>
         <option value="administrativos">Administrativos</option>
+        <option value="todos">Todos (Operarios y Administrativos)</option>
       </select>
-
       <br>
-
       <label><strong>Fecha de evaluación</strong></label>
-      <input
-        type="date"
-        id="cap-fecha"
-        class="form-control"
-      >
-
+      <input type="date" id="cap-fecha" class="form-control">
       <br>
-
       <label><strong>Fotos y videos de apoyo</strong></label>
       <input
         type="file"
@@ -1402,118 +1184,50 @@ function mostrarFormularioCapacitacion() {
         accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/quicktime"
         multiple
       >
-
-      <p style="font-size:12px;color:#777;">
-        Puedes seleccionar varias fotos y videos.
-      </p>
-
+      <p style="font-size:12px;color:#777;">Puedes seleccionar varias fotos y videos.</p>
       <hr>
-
       <h3>📋 Evaluación</h3>
       <div id="cap-preguntas"></div>
-
-      <button
-        type="button"
-        class="btn-secondary"
-        onclick="agregarPreguntaCapacitacion()"
-      >
-        ➕ Agregar pregunta
-      </button>
-
+      <button type="button" class="btn-secondary" onclick="agregarPreguntaCapacitacion()">➕ Agregar pregunta</button>
       <br><br>
-
-      <button
-        type="button"
-        class="btn-primary"
-        onclick="guardarNuevaCapacitacion()"
-      >
-        💾 Guardar capacitación
-      </button>
-
-      <button
-        type="button"
-        class="btn-secondary"
-        onclick="document.getElementById('formulario-capacitacion').innerHTML=''"
-      >
-        Cancelar
-      </button>
+      <button type="button" class="btn-primary" onclick="guardarNuevaCapacitacion()">💾 Guardar capacitación</button>
+      <button type="button" class="btn-secondary" onclick="document.getElementById('formulario-capacitacion').innerHTML=''">Cancelar</button>
     </div>
   `;
-
   agregarPreguntaCapacitacion();
 }
-
 
 let contadorPreguntasCap = 0;
 
 function agregarPreguntaCapacitacion() {
   const contenedor = document.getElementById("cap-preguntas");
   if (!contenedor) return;
-
   contadorPreguntasCap++;
-
   const numero = contadorPreguntasCap;
-
   const pregunta = document.createElement("div");
   pregunta.className = "card";
   pregunta.style.marginTop = "12px";
   pregunta.dataset.pregunta = numero;
-
   pregunta.innerHTML = `
     <h4>Pregunta ${numero}</h4>
-
-    <input
-      type="text"
-      class="form-control pregunta-texto"
-      placeholder="Escribe la pregunta"
-    >
-
+    <input type="text" class="form-control pregunta-texto" placeholder="Escribe la pregunta">
     <div class="opciones-pregunta"></div>
-
-    <button
-      type="button"
-      class="btn-secondary"
-      onclick="agregarOpcionCapacitacion(this)"
-    >
-      ➕ Agregar opción
-    </button>
-
-    <button
-      type="button"
-      class="btn-secondary"
-      onclick="this.closest('[data-pregunta]').remove()"
-    >
-      🗑️ Eliminar pregunta
-    </button>
+    <button type="button" class="btn-secondary" onclick="agregarOpcionCapacitacion(this)">➕ Agregar opción</button>
+    <button type="button" class="btn-secondary" onclick="this.closest('[data-pregunta]').remove()">🗑️ Eliminar pregunta</button>
   `;
-
   contenedor.appendChild(pregunta);
-
-  agregarOpcionCapacitacion(
-    pregunta.querySelector("button")
-  );
-
-  agregarOpcionCapacitacion(
-    pregunta.querySelector("button")
-  );
+  agregarOpcionCapacitacion(pregunta.querySelector("button"));
+  agregarOpcionCapacitacion(pregunta.querySelector("button"));
 }
 
 function agregarOpcionCapacitacion(boton) {
   const pregunta = boton.closest("[data-pregunta]");
   if (!pregunta) return;
-
   const contenedor = pregunta.querySelector(".opciones-pregunta");
-
   const opcion = document.createElement("div");
   opcion.style.marginTop = "10px";
-
   opcion.innerHTML = `
-    <input
-      type="text"
-      class="form-control opcion-texto"
-      placeholder="Texto de la respuesta"
-    >
-
+    <input type="text" class="form-control opcion-texto" placeholder="Texto de la respuesta">
     <input
       type="number"
       class="form-control opcion-puntaje"
@@ -1523,19 +1237,10 @@ function agregarOpcionCapacitacion(boton) {
       value="0"
       style="margin-top:5px;"
     >
-
-    <button
-      type="button"
-      class="btn-secondary"
-      onclick="this.parentElement.remove()"
-    >
-      Eliminar opción
-    </button>
+    <button type="button" class="btn-secondary" onclick="this.parentElement.remove()">Eliminar opción</button>
   `;
-
   contenedor.appendChild(opcion);
 }
-
 
 async function guardarNuevaCapacitacion() {
   const titulo = document.getElementById("cap-titulo").value.trim();
@@ -1543,58 +1248,40 @@ async function guardarNuevaCapacitacion() {
   const contenido = document.getElementById("cap-contenido").value.trim();
   const audiencia = document.getElementById("cap-audiencia").value;
   const fechaEvaluacion = document.getElementById("cap-fecha").value;
-
-  const usuario = JSON.parse(
-    localStorage.getItem("usuario_activo") || "null"
-  );
+  const usuario = JSON.parse(localStorage.getItem("usuario_activo") || "null");
 
   if (!usuario) {
     alert("Debes iniciar sesión.");
     return;
   }
-
   if (!titulo || !fechaEvaluacion) {
     alert("Debes ingresar el título y la fecha de evaluación.");
     return;
   }
 
-  const preguntasDOM = document.querySelectorAll(
-    "#cap-preguntas [data-pregunta]"
-  );
-
+  const preguntasDOM = document.querySelectorAll("#cap-preguntas [data-pregunta]");
   const preguntas = [];
-
   for (const elemento of preguntasDOM) {
     const pregunta = elemento.querySelector(".pregunta-texto").value.trim();
-
     const opcionesDOM = elemento.querySelectorAll(".opciones-pregunta > div");
-
     const opciones = [];
-
     for (const opcionDOM of opcionesDOM) {
       const texto = opcionDOM.querySelector(".opcion-texto").value.trim();
       const puntaje = opcionDOM.querySelector(".opcion-puntaje").value;
-
       if (!texto || puntaje === "" || !Number.isFinite(Number(puntaje))) {
         alert("Completa todas las opciones y sus puntajes.");
         return;
       }
-
       opciones.push({
         opcion: texto,
         puntaje: Number(puntaje)
       });
     }
-
     if (!pregunta || opciones.length < 2) {
       alert("Cada pregunta necesita texto y al menos dos opciones.");
       return;
     }
-
-    preguntas.push({
-      pregunta,
-      opciones
-    });
+    preguntas.push({ pregunta, opciones });
   }
 
   if (!preguntas.length) {
@@ -1603,48 +1290,29 @@ async function guardarNuevaCapacitacion() {
   }
 
   const usuarios = getDBUsers();
-
-const destinatarios = usuarios
-  .filter((u) => {
-    const rol = normalizarTexto(u.role);
-
-    const esOperario = ["operario", "operario_horas"].includes(rol);
-
-    const esAdministrativo = [
-      "contabilidad",
-      "redes",
-      "proyectos"
-    ].includes(rol);
-
-    if (audiencia === "operarios") {
-      return esOperario;
-    }
-
-    if (audiencia === "administrativos") {
-      return esAdministrativo;
-    }
-
-    if (audiencia === "todos") {
-      return esOperario || esAdministrativo;
-    }
-
-    return false;
-  })
-  .map((u) => {
-  const rol = normalizarTexto(u.role);
-
-  const etiquetaEmpleado = ["operario", "operario_horas"].includes(rol)
-    ? "operarios"
-    : "administrativos";
-
-  return {
-    empleadoId: String(u.phone),
-    empleadoNombre: u.name,
-    empleadoCargo: u.cargo || "",
-    etiqueta: etiquetaEmpleado
-  };
-})
-  .filter((u) => u.empleadoId);
+  const destinatarios = usuarios
+    .filter((u) => {
+      const rol = normalizarTexto(u.role);
+      const esOperario = ["operario", "operario_horas"].includes(rol);
+      const esAdministrativo = ["contabilidad", "redes", "proyectos"].includes(rol);
+      if (audiencia === "operarios") return esOperario;
+      if (audiencia === "administrativos") return esAdministrativo;
+      if (audiencia === "todos") return esOperario || esAdministrativo;
+      return false;
+    })
+    .map((u) => {
+      const rol = normalizarTexto(u.role);
+      const etiquetaEmpleado = ["operario", "operario_horas"].includes(rol)
+        ? "operarios"
+        : "administrativos";
+      return {
+        empleadoId: String(u.phone),
+        empleadoNombre: u.name,
+        empleadoCargo: u.cargo || "",
+        etiqueta: etiquetaEmpleado
+      };
+    })
+    .filter((u) => u.empleadoId);
 
   if (!destinatarios.length) {
     alert("No hay empleados registrados para esta audiencia.");
@@ -1654,18 +1322,37 @@ const destinatarios = usuarios
   const boton = document.querySelector(
     '#formulario-capacitacion button[onclick="guardarNuevaCapacitacion()"]'
   );
-
   if (boton) {
     boton.disabled = true;
     boton.textContent = "Guardando...";
   }
 
   try {
+    const archivosSeleccionados = Array.from(
+      document.getElementById("cap-archivos")?.files || []
+    );
+    const archivos = [];
+    for (const archivo of archivosSeleccionados) {
+      const archivoBase64 = await new Promise((resolve, reject) => {
+        const lector = new FileReader();
+        lector.onload = () => resolve(lector.result);
+        lector.onerror = () => reject(new Error(`No se pudo leer ${archivo.name}`));
+        lector.readAsDataURL(archivo);
+      });
+      const url = await subirArchivoADrive(archivoBase64, archivo.name, archivo.type);
+      if (!url) {
+        throw new Error(`No se pudo subir el archivo: ${archivo.name}`);
+      }
+      archivos.push({
+        tipo: archivo.type.startsWith("image/") ? "imagen" : "video",
+        url,
+        nombre: archivo.name
+      });
+    }
+
     const respuesta = await fetch("/api/capacitaciones", {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json"
-      },
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         accion: "crear",
         capacitacion: {
@@ -1677,27 +1364,21 @@ const destinatarios = usuarios
           creadoPor: usuario.name || ""
         },
         destinatarios,
-        archivos: [],
+        archivos,
         preguntas
       })
     });
 
     const resultado = await respuesta.json();
-
     if (!respuesta.ok) {
-      throw new Error(
-        resultado.error || "No fue posible guardar la capacitación."
-      );
+      throw new Error(resultado.error || "No fue posible guardar la capacitación.");
     }
 
     alert("¡Capacitación creada y asignada correctamente!");
-
     await cargarModuloCapacitaciones();
-
   } catch (error) {
     console.error("Error guardando capacitación:", error);
     alert(error.message || "Ocurrió un error al guardar.");
-    
     if (boton) {
       boton.disabled = false;
       boton.textContent = "💾 Guardar capacitación";
@@ -1705,26 +1386,29 @@ const destinatarios = usuarios
   }
 }
 
-
 function horaActualHHMM() {
   const ahora = new Date();
   return `${String(ahora.getHours()).padStart(2, "0")}:${String(ahora.getMinutes()).padStart(2, "0")}`;
 }
+
 function obtenerFechaLocalYYYYMMDD(dateObj = new Date()) {
   const y = dateObj.getFullYear();
   const m = String(dateObj.getMonth() + 1).padStart(2, "0");
   const d = String(dateObj.getDate()).padStart(2, "0");
   return `${y}-${m}-${d}`;
 }
+
 function formatearFechaDDMMAAAA(fechaStr) {
   if (!fechaStr || !fechaStr.includes("-")) return fechaStr || "";
   const [y, m, d] = fechaStr.split("-");
   return `${d}/${m}/${y}`;
 }
+
 function obtenerClaveMes(fechaStr) {
   if (!fechaStr || fechaStr.length < 7) return obtenerFechaLocalYYYYMMDD().slice(0, 7);
   return fechaStr.slice(0, 7);
 }
+
 function formatearNombreMes(claveMes) {
   const [y, m] = claveMes.split("-").map(Number);
   const nombres = [
@@ -1734,6 +1418,7 @@ function formatearNombreMes(claveMes) {
   const nombreMes = nombres[(m || 1) - 1] || "Mes";
   return `${nombreMes} ${y} (${claveMes})`;
 }
+
 // ==========================================
 // ROL PROYECTOS
 // ==========================================
@@ -1741,9 +1426,11 @@ function renderMenuProyectos() {
   document.getElementById("grid-proyectos-menu")?.classList.remove("hidden");
   document.getElementById("subvista-proyectos-container")?.classList.add("hidden");
 }
+
 function volverMenuProyectos() {
   renderMenuProyectos();
 }
+
 function abrirFormularioCrearTarea() {
   const { code } = getNextConsecutivoGP();
   const ops = getDBOperadores().map((o) => `<option value="${o}">${o}</option>`).join("");
@@ -1796,6 +1483,7 @@ function abrirFormularioCrearTarea() {
       <button type="submit" class="btn-primary" style="background:#27ae60;">Asignar Tarea</button>
     </form>
   `;
+
   document.getElementById("form-crear-tarea-proyectos").addEventListener("submit", (e) => {
     e.preventDefault();
     const nuevaTarea = {
@@ -1819,6 +1507,7 @@ function abrirFormularioCrearTarea() {
     volverMenuProyectos();
   });
 }
+
 function verSubVistaProyectos(tipo) {
   document.getElementById("grid-proyectos-menu").classList.add("hidden");
   const container = document.getElementById("subvista-proyectos-container");
@@ -1846,6 +1535,7 @@ function verSubVistaProyectos(tipo) {
   `;
   filtrarListaSubvistaProyectos(tipo);
 }
+
 function filtrarListaSubvistaProyectos(tipo) {
   const container = document.getElementById("lista-subvista-proyectos-content");
   if (!container) return;
@@ -1869,10 +1559,12 @@ function filtrarListaSubvistaProyectos(tipo) {
     if (fFin && fTarea > fFin) return false;
     return true;
   });
+
   if (!filtradas.length) {
     container.innerHTML = `<p class="empty-msg">No hay tareas en esta sección con esos filtros.</p>`;
     return;
   }
+
   container.innerHTML = filtradas.map((t) => {
     const diasHtml = (t.diasDetalle && t.diasDetalle.length)
       ? `<div style="margin-top:8px; padding-top:8px; border-top:1px solid #e2e8f0; font-size:0.78rem;">
@@ -1885,6 +1577,7 @@ function filtrarListaSubvistaProyectos(tipo) {
           `).join("")}
         </div>`
       : "";
+
     return `
       <div class="task-card">
         <div class="task-header">
@@ -1901,6 +1594,7 @@ function filtrarListaSubvistaProyectos(tipo) {
     `;
   }).join("");
 }
+
 function cancelarTareaPorProyectos(id) {
   if (!confirm(`¿Cancelar la tarea ${id}? Al operario se le marcará como cancelada y no podrá iniciar ni registrar.`)) return;
   let tasks = JSON.parse(localStorage.getItem("ayax_tasks_db") || "[]");
@@ -1909,6 +1603,7 @@ function cancelarTareaPorProyectos(id) {
   alert(`Tarea ${id} marcada como cancelada.`);
   filtrarListaSubvistaProyectos("pendientes");
 }
+
 function renderInformesProyectos(container) {
   container.innerHTML = `
     <div class="form-group">
@@ -1934,6 +1629,7 @@ function renderInformesProyectos(container) {
     <button type="button" class="btn-primary" onclick="descargarExcelInformesProyectos()" style="background:#27ae60;">Descargar Excel (.xls)</button>
   `;
 }
+
 function descargarExcelInformesProyectos() {
   const est = document.getElementById("inf-p-estado")?.value || "todas";
   const fIni = document.getElementById("inf-p-inicio")?.value || "";
@@ -1946,6 +1642,7 @@ function descargarExcelInformesProyectos() {
     if (fFin && fT > fFin) return false;
     return true;
   });
+
   let filasHtml = "";
   filtradas.forEach((t) => {
     const fechaCreacionStr = (t.fechaCreacion || "").slice(0, 10);
@@ -1989,6 +1686,7 @@ function descargarExcelInformesProyectos() {
       </tr>`;
     }
   });
+
   const html = `<html xmlns:x="urn:schemas-microsoft-com:office:excel"><head><meta charset="UTF-8"></head><body><table border="1">
     <thead><tr>
       <th>Fecha Creación</th><th>Código Tarea</th><th>Cliente</th><th>Dirección</th>
@@ -1998,6 +1696,7 @@ function descargarExcelInformesProyectos() {
     </tr></thead>
     <tbody>${filasHtml}</tbody>
   </table></body></html>`;
+
   const blob = new Blob([html], { type: "application/vnd.ms-excel;charset=utf-8;" });
   const link = document.createElement("a");
   link.href = URL.createObjectURL(blob);
@@ -2006,6 +1705,7 @@ function descargarExcelInformesProyectos() {
   link.click();
   document.body.removeChild(link);
 }
+
 // ==========================================
 // ROL ADMINISTRADOR
 // ==========================================
@@ -2013,9 +1713,11 @@ function renderMenuAdmin() {
   document.getElementById("grid-admin-menu")?.classList.remove("hidden");
   document.getElementById("subvista-admin-container")?.classList.add("hidden");
 }
+
 function volverMenuAdmin() {
   renderMenuAdmin();
 }
+
 function verSubVistaAdmin(tipo) {
   document.getElementById("grid-admin-menu").classList.add("hidden");
   const container = document.getElementById("subvista-admin-container");
@@ -2036,37 +1738,28 @@ function verSubVistaAdmin(tipo) {
 
 function renderAdminUsuarios(container) {
   const users = getDBUsers();
-
   container.innerHTML = `
     <h3>Crear Usuario</h3>
-
     <form id="form-admin-crear-user"
       style="margin-bottom:18px; background:#f8fafc; padding:12px; border-radius:8px; border:1px solid #e2e8f0;">
-
       <div class="form-row">
         <div class="form-group" style="flex:1;">
           <label>Número de Teléfono *</label>
           <input type="tel" id="u-phone" required>
         </div>
-
         <div class="form-group" style="flex:1;">
           <label>PIN de Acceso (4 dígitos) *</label>
           <input type="password" id="u-pin" maxlength="4" required>
         </div>
       </div>
-
       <div class="form-group">
         <label>Nombre Completo *</label>
         <input type="text" id="u-name" required>
       </div>
-
       <div class="form-group">
         <label>Cargo del Empleado *</label>
-        <input type="text" id="u-cargo"
-          placeholder="Ejemplo: Operador de grúa"
-          required>
+        <input type="text" id="u-cargo" placeholder="Ejemplo: Operador de grúa" required>
       </div>
-
       <div class="form-row">
         <div class="form-group" style="flex:1;">
           <label>Rol de Usuario *</label>
@@ -2080,149 +1773,95 @@ function renderAdminUsuarios(container) {
             <option value="admin">admin</option>
           </select>
         </div>
-
         <div class="form-group" style="flex:1;">
           <label>Salario Base ($)</label>
           <input type="number" id="u-salary" value="1750905">
         </div>
       </div>
-
-      <button type="submit" class="btn-primary"
-        style="background:#27ae60;">
+      <button type="submit" class="btn-primary" style="background:#27ae60;">
         Guardar Usuario
       </button>
     </form>
-
     <h3>Usuarios Creados (${users.length})</h3>
-
     <div class="stack">
       ${users.map((u, idx) => `
-        <div class="open-item-card"
-          style="flex-direction:column; align-items:stretch; gap:8px;">
-
+        <div class="open-item-card" style="flex-direction:column; align-items:stretch; gap:8px;">
           <div>
             <strong>${u.name}</strong> ·
-            <span style="color:#040B5D; font-weight:700;">
-              ${u.role}
-            </span>
+            <span style="color:#040B5D; font-weight:700;">${u.role}</span>
             <br>
-
             <span class="muted">
               Cargo: ${u.cargo || "Pendiente por registrar"} |
               Tel: ${u.phone} |
               Salario: $${Number(u.salary || 0).toLocaleString("es-CO")}
             </span>
           </div>
-
           <div style="display:flex; gap:8px;">
-            <button type="button" class="btn-secondary-small"
-              style="flex:1;"
-              onclick="editarUsuarioAdmin(${idx})">
-              Editar
-            </button>
-
-            <button type="button" class="btn-danger-small"
-              style="flex:1;"
-              onclick="eliminarUsuarioAdmin('${u.phone}')">
-              Eliminar
-            </button>
+            <button type="button" class="btn-secondary-small" style="flex:1;" onclick="editarUsuarioAdmin(${idx})">Editar</button>
+            <button type="button" class="btn-danger-small" style="flex:1;" onclick="eliminarUsuarioAdmin('${u.phone}')">Eliminar</button>
           </div>
         </div>
       `).join("")}
     </div>
   `;
 
-  document.getElementById("form-admin-crear-user")
-    .addEventListener("submit", (e) => {
+  document.getElementById("form-admin-crear-user").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const phone = document.getElementById("u-phone").value.trim();
+    const pin = document.getElementById("u-pin").value.trim();
+    const name = document.getElementById("u-name").value.trim();
+    const cargo = document.getElementById("u-cargo").value.trim();
+    const role = document.getElementById("u-role").value;
+    const salary = parseFloat(document.getElementById("u-salary").value) || 0;
 
-      e.preventDefault();
-
-      const phone = document.getElementById("u-phone").value.trim();
-      const pin = document.getElementById("u-pin").value.trim();
-      const name = document.getElementById("u-name").value.trim();
-      const cargo = document.getElementById("u-cargo").value.trim();
-      const role = document.getElementById("u-role").value;
-      const salary = parseFloat(
-        document.getElementById("u-salary").value
-      ) || 0;
-
-      if (!/^\d{4}$/.test(pin)) {
-        alert("El PIN debe tener exactamente 4 dígitos numéricos.");
-        return;
-      }
-
-      if (!cargo) {
-        alert("Debes registrar el cargo del empleado.");
-        return;
-      }
-
-      const currentUsers = getDBUsers();
-
-      if (currentUsers.some(
-        (u) => String(u.phone).trim() === phone
-      )) {
-        alert("Ese número de teléfono ya existe.");
-        return;
-      }
-
-      currentUsers.push({
-        phone,
-        pin,
-        name,
-        cargo,
-        role,
-        salary
-      });
-
-      saveDBUsers(currentUsers);
-
-      alert("Usuario guardado correctamente.");
-
-      renderAdminUsuarios(container);
-    });
+    if (!/^\d{4}$/.test(pin)) {
+      alert("El PIN debe tener exactamente 4 dígitos numéricos.");
+      return;
+    }
+    if (!cargo) {
+      alert("Debes registrar el cargo del empleado.");
+      return;
+    }
+    const currentUsers = getDBUsers();
+    if (currentUsers.some((u) => String(u.phone).trim() === phone)) {
+      alert("Ese número de teléfono ya existe.");
+      return;
+    }
+    currentUsers.push({ phone, pin, name, cargo, role, salary });
+    saveDBUsers(currentUsers);
+    alert("Usuario guardado correctamente.");
+    renderAdminUsuarios(container);
+  });
 }
-
 
 function editarUsuarioAdmin(index) {
   const users = getDBUsers();
   const u = users[index];
-
   if (!u) return;
-
   const nuevoNombre = prompt("Nombre completo:", u.name);
   if (nuevoNombre === null) return;
-
   const nuevoTel = prompt("Número de teléfono:", u.phone);
   if (nuevoTel === null) return;
-
   const nuevoPin = prompt("PIN de 4 dígitos:", u.pin);
   if (nuevoPin === null) return;
-
   const nuevoCargo = prompt("Cargo del empleado:", u.cargo || "");
   if (nuevoCargo === null) return;
-
   const nuevoRol = prompt(
     "Rol (operario, operario_horas, proyectos, contabilidad, redes, capacitaciones, admin):",
     u.role
   );
   if (nuevoRol === null) return;
-
-  const nuevoSalario = prompt(
-    "Salario base:",
-    String(u.salary || 0)
-  );
+  const nuevoSalario = prompt("Salario base:", String(u.salary || 0));
   if (nuevoSalario === null) return;
 
   if (!/^\d{4}$/.test(nuevoPin.trim())) {
     alert("El PIN debe tener exactamente 4 dígitos numéricos.");
     return;
   }
-
   if (!nuevoCargo.trim()) {
     alert("Debes registrar el cargo del empleado.");
     return;
   }
-
   const rolesPermitidos = [
     "operario",
     "operario_horas",
@@ -2233,20 +1872,13 @@ function editarUsuarioAdmin(index) {
     "admin",
     "administrador"
   ];
-
   const rolNormalizado = nuevoRol.trim().toLowerCase();
-
   if (!rolesPermitidos.includes(rolNormalizado)) {
     alert("El rol ingresado no es válido.");
     return;
   }
-
   const telefonoNormalizado = nuevoTel.trim();
-
-  if (users.some((usuario, i) =>
-    i !== index &&
-    String(usuario.phone).trim() === telefonoNormalizado
-  )) {
+  if (users.some((usuario, i) => i !== index && String(usuario.phone).trim() === telefonoNormalizado)) {
     alert("Ese número de teléfono ya está registrado.");
     return;
   }
@@ -2260,14 +1892,9 @@ function editarUsuarioAdmin(index) {
     role: rolNormalizado,
     salary: Number(nuevoSalario) || 0
   };
-
   saveDBUsers(users);
-
   alert("Usuario actualizado correctamente.");
-
-  renderAdminUsuarios(
-    document.getElementById("subvista-admin-body")
-  );
+  renderAdminUsuarios(document.getElementById("subvista-admin-body"));
 }
 
 function eliminarUsuarioAdmin(phone) {
@@ -2276,6 +1903,7 @@ function eliminarUsuarioAdmin(phone) {
   saveDBUsers(currentUsers);
   renderAdminUsuarios(document.getElementById("subvista-admin-body"));
 }
+
 function renderAdminCatalogos(container) {
   const ops = getDBOperadores();
   const aps = getDBAparejadores();
@@ -2337,6 +1965,7 @@ function renderAdminCatalogos(container) {
     </div>
   `;
 }
+
 function agregarOperadorAdmin() {
   const name = document.getElementById("new-op-name")?.value.trim();
   if (!name) return;
@@ -2345,6 +1974,7 @@ function agregarOperadorAdmin() {
   localStorage.setItem("ayax_operadores_db", JSON.stringify(ops));
   renderAdminCatalogos(document.getElementById("subvista-admin-body"));
 }
+
 function editarOperadorAdmin(idx) {
   const ops = getDBOperadores();
   const nuevo = prompt("Editar nombre del operador:", ops[idx]);
@@ -2353,11 +1983,13 @@ function editarOperadorAdmin(idx) {
   localStorage.setItem("ayax_operadores_db", JSON.stringify(ops));
   renderAdminCatalogos(document.getElementById("subvista-admin-body"));
 }
+
 function eliminarOperadorAdmin(idx) {
   const ops = getDBOperadores().filter((_, i) => i !== idx);
   localStorage.setItem("ayax_operadores_db", JSON.stringify(ops));
   renderAdminCatalogos(document.getElementById("subvista-admin-body"));
 }
+
 function agregarAparejadorAdmin() {
   const name = document.getElementById("new-ap-name")?.value.trim();
   if (!name) return;
@@ -2366,6 +1998,7 @@ function agregarAparejadorAdmin() {
   localStorage.setItem("ayax_aparejadores_db", JSON.stringify(aps));
   renderAdminCatalogos(document.getElementById("subvista-admin-body"));
 }
+
 function editarAparejadorAdmin(idx) {
   const aps = getDBAparejadores();
   const nuevo = prompt("Editar nombre del aparejador:", aps[idx]);
@@ -2374,11 +2007,13 @@ function editarAparejadorAdmin(idx) {
   localStorage.setItem("ayax_aparejadores_db", JSON.stringify(aps));
   renderAdminCatalogos(document.getElementById("subvista-admin-body"));
 }
+
 function eliminarAparejadorAdmin(idx) {
   const aps = getDBAparejadores().filter((_, i) => i !== idx);
   localStorage.setItem("ayax_aparejadores_db", JSON.stringify(aps));
   renderAdminCatalogos(document.getElementById("subvista-admin-body"));
 }
+
 function agregarVehiculoAdmin() {
   const etiqueta = document.getElementById("new-veh-etiqueta")?.value.trim();
   if (!etiqueta) return;
@@ -2392,6 +2027,7 @@ function agregarVehiculoAdmin() {
   localStorage.setItem("ayax_vehiculos_db", JSON.stringify(vehs));
   renderAdminCatalogos(document.getElementById("subvista-admin-body"));
 }
+
 function editarVehiculoAdmin(idx) {
   const vehs = getDBVehiculos();
   const v = vehs[idx];
@@ -2404,11 +2040,13 @@ function editarVehiculoAdmin(idx) {
   localStorage.setItem("ayax_vehiculos_db", JSON.stringify(vehs));
   renderAdminCatalogos(document.getElementById("subvista-admin-body"));
 }
+
 function eliminarVehiculoAdmin(idx) {
   const vehs = getDBVehiculos().filter((_, i) => i !== idx);
   localStorage.setItem("ayax_vehiculos_db", JSON.stringify(vehs));
   renderAdminCatalogos(document.getElementById("subvista-admin-body"));
 }
+
 function renderAdminInformes(container) {
   container.innerHTML = `
     <div class="form-group">
@@ -2422,6 +2060,7 @@ function renderAdminInformes(container) {
     <button type="button" class="btn-primary" onclick="exportarInformePorRolAdmin()" style="background:#27ae60;">Generar Informe del Rol</button>
   `;
 }
+
 function exportarInformePorRolAdmin() {
   const rol = document.getElementById("admin-inf-rol")?.value || "proyectos";
   if (rol === "contabilidad") {
@@ -2431,12 +2070,14 @@ function exportarInformePorRolAdmin() {
     descargarExcelInformesProyectos();
   }
 }
+
 function renderAdminBackup(container) {
   container.innerHTML = `
     <p class="muted" style="margin-bottom:10px;">Descarga una copia de seguridad completa en formato JSON.</p>
     <button type="button" class="btn-primary" onclick="generarBackupJSON()" style="background:#ea580c;">Descargar Copia de Seguridad</button>
   `;
 }
+
 function generarBackupJSON() {
   const data = {
     users: getDBUsers(),
@@ -2455,6 +2096,7 @@ function generarBackupJSON() {
   link.click();
   document.body.removeChild(link);
 }
+
 // ==========================================
 // FLUJO DE JORNADA, DÍAS REGISTRADOS E HISTORIAL (OPERARIO HORAS)
 // ==========================================
@@ -2505,17 +2147,23 @@ function initEventListenersHoras() {
   if (btnCamNov) btnCamNov.addEventListener("click", () => document.getElementById("input-camara-nov").click());
   const btnGalNov = document.getElementById("btn-galeria-nov");
   if (btnGalNov) btnGalNov.addEventListener("click", () => document.getElementById("input-galeria-nov").click());
+
   const inCamNov = document.getElementById("input-camara-nov");
-  if (inCamNov) inCamNov.addEventListener("change", (e) => {
-    if (e.target.files.length) procesarArchivosNovedad(e.target.files);
-    e.target.value = "";
-  });
+  if (inCamNov) {
+    inCamNov.addEventListener("change", (e) => {
+      if (e.target.files.length) procesarArchivosNovedad(e.target.files);
+      e.target.value = "";
+    });
+  }
   const inGalNov = document.getElementById("input-galeria-nov");
-  if (inGalNov) inGalNov.addEventListener("change", (e) => {
-    if (e.target.files.length) procesarArchivosNovedad(e.target.files);
-    e.target.value = "";
-  });
+  if (inGalNov) {
+    inGalNov.addEventListener("change", (e) => {
+      if (e.target.files.length) procesarArchivosNovedad(e.target.files);
+      e.target.value = "";
+    });
+  }
 }
+
 function obtenerUltimaJornadaAbiertaUsuario() {
   const user = JSON.parse(localStorage.getItem("usuario_activo"));
   if (!user) return null;
@@ -2527,6 +2175,7 @@ function obtenerUltimaJornadaAbiertaUsuario() {
   }
   return abiertas.length ? abiertas[abiertas.length - 1] : null;
 }
+
 function actualizarTituloAcordeonDia() {
   const titulo = document.getElementById("titulo-acordeon-dia");
   const btnElim = document.getElementById("btn-eliminar-apertura-activa");
@@ -2535,6 +2184,7 @@ function actualizarTituloAcordeonDia() {
   titulo.innerText = abierta ? "1. Abrir Jornada de Trabajo (Jornada abierta)" : "1. Abrir Jornada de Trabajo";
   if (btnElim) btnElim.style.display = abierta ? "inline-block" : "none";
 }
+
 function eliminarJornadaActivaDesdeAcordeon() {
   const abierta = obtenerUltimaJornadaAbiertaUsuario();
   if (!abierta) {
@@ -2557,6 +2207,7 @@ function eliminarJornadaActivaDesdeAcordeon() {
   }
   eliminarJornadaPorId(abierta.id);
 }
+
 function capturarGPSJornada(inputId) {
   const input = document.getElementById(inputId);
   if (!navigator.geolocation) {
@@ -2572,6 +2223,7 @@ function capturarGPSJornada(inputId) {
     { enableHighAccuracy: true, timeout: 7000 }
   );
 }
+
 function estamparFotoJornada(file, canvasId, lineasTexto, callback) {
   if (!file) return;
   const reader = new FileReader();
@@ -2587,11 +2239,13 @@ function estamparFotoJornada(file, canvasId, lineasTexto, callback) {
       canvas.height = Math.round(img.height * scale);
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
       const fontSize = Math.max(18, Math.round(canvas.width * 0.032));
       const lineHeight = Math.round(fontSize * 1.35);
       const paddingY = Math.max(12, Math.round(fontSize * 0.65));
       const paddingX = Math.max(14, Math.round(fontSize * 0.75));
       const altoBanner = paddingY * 2 + lineasTexto.length * lineHeight;
+
       ctx.fillStyle = "rgba(4, 11, 93, 0.92)";
       ctx.fillRect(0, canvas.height - altoBanner, canvas.width, altoBanner);
       ctx.fillStyle = "#BF956E";
@@ -2609,6 +2263,7 @@ function estamparFotoJornada(file, canvasId, lineasTexto, callback) {
   };
   reader.readAsDataURL(file);
 }
+
 function refrescarSelloInicioJornada() {
   const file = document.getElementById("foto-inicio-file").files[0];
   if (!file) return;
@@ -2617,12 +2272,13 @@ function refrescarSelloInicioJornada() {
   const dir = document.getElementById("jornada-direccion").value.trim() || "Pereira";
   const hora = document.getElementById("jornada-hora-inicio").value || horaActualHHMM();
   estamparFotoJornada(file, "canvas-inicio-preview", [
-    `AYAX GRÚAS · INICIO DE DÍA`,
+    "AYAX GRÚAS · INICIO DE DÍA",
     `Cliente: ${cliente}`,
     `Fecha: ${formatearFechaDDMMAAAA(fecha)} | Hora: ${hora}`,
     `Ubicación: ${dir}`
   ], (url) => { fotoInicioStamped = url; });
 }
+
 function refrescarSelloFinJornada() {
   const file = document.getElementById("foto-fin-file").files[0];
   const dbJornadas = JSON.parse(localStorage.getItem("ayax_jornadas_db") || "[]");
@@ -2630,12 +2286,13 @@ function refrescarSelloFinJornada() {
   if (!file || !jActiva) return;
   const horaFin = document.getElementById("jornada-hora-fin").value || horaActualHHMM();
   estamparFotoJornada(file, "canvas-fin-preview", [
-    `AYAX GRÚAS · CIERRE DE DÍA`,
+    "AYAX GRÚAS · CIERRE DE DÍA",
     `Cliente: ${jActiva.cliente}`,
     `Fecha: ${formatearFechaDDMMAAAA(jActiva.fecha)} | Hora Fin: ${horaFin}`,
     `Ubicación: ${jActiva.direccion}`
   ], (url) => { fotoFinStamped = url; });
 }
+
 function guardarAperturaJornada() {
   const user = JSON.parse(localStorage.getItem("usuario_activo"));
   const fecha = document.getElementById("jornada-fecha").value.trim();
@@ -2643,10 +2300,12 @@ function guardarAperturaJornada() {
   const direccion = document.getElementById("jornada-direccion").value.trim();
   const horaInicio = document.getElementById("jornada-hora-inicio").value.trim() || horaActualHHMM();
   const fileInicio = document.getElementById("foto-inicio-file").files[0];
+
   if (!user || !fecha || !cliente || !direccion || !fileInicio) {
     alert("Por favor complete los campos obligatorios y adjunte la foto de inicio.");
     return;
   }
+
   const finalizarApertura = (imgDataUrl) => {
     const nuevaId = "jrn-" + Date.now();
     const dbJornadas = JSON.parse(localStorage.getItem("ayax_jornadas_db") || "[]");
@@ -2687,6 +2346,7 @@ function guardarAperturaJornada() {
     if (acordeon) acordeon.open = false;
     renderVistaJornada();
   };
+
   if (fotoInicioStamped) {
     finalizarApertura(fotoInicioStamped);
   } else {
@@ -2694,7 +2354,7 @@ function guardarAperturaJornada() {
       fileInicio,
       "canvas-inicio-preview",
       [
-        `AYAX GRÚAS · INICIO DE DÍA`,
+        "AYAX GRÚAS · INICIO DE DÍA",
         `Cliente: ${cliente}`,
         `Fecha: ${formatearFechaDDMMAAAA(fecha)} | Hora: ${horaInicio}`,
         `Ubicación: ${direccion}`
@@ -2703,10 +2363,12 @@ function guardarAperturaJornada() {
     );
   }
 }
+
 function renderVistaJornada() {
   actualizarTituloAcordeonDia();
   renderJornadasAbiertas();
 }
+
 function renderJornadasAbiertas() {
   const user = JSON.parse(localStorage.getItem("usuario_activo"));
   const cont = document.getElementById("lista-jornadas-abiertas");
@@ -2731,6 +2393,7 @@ function renderJornadasAbiertas() {
     </div>
   `).join("");
 }
+
 function abrirCierreJornada(id) {
   const dbJornadas = JSON.parse(localStorage.getItem("ayax_jornadas_db") || "[]");
   const j = dbJornadas.find((item) => item.id === id);
@@ -2755,9 +2418,11 @@ function abrirCierreJornada(id) {
   document.getElementById("panel-cierre-jornada").classList.remove("hidden");
   document.getElementById("panel-cierre-jornada").scrollIntoView({ behavior: "smooth" });
 }
+
 function cancelarCierreJornada() {
   document.getElementById("panel-cierre-jornada").classList.add("hidden");
 }
+
 function procesarArchivosNovedad(fileList) {
   const dbJornadas = JSON.parse(localStorage.getItem("ayax_jornadas_db") || "[]");
   const j = dbJornadas.find((item) => item.id === document.getElementById("cierre-jornada-id").value);
@@ -2771,6 +2436,7 @@ function procesarArchivosNovedad(fileList) {
     });
   });
 }
+
 function renderThumbsNovedades() {
   const cont = document.getElementById("galeria-novedades-thumbs");
   if (!cont) return;
@@ -2781,21 +2447,26 @@ function renderThumbsNovedades() {
     </div>
   `).join("");
 }
+
 function quitarThumbNovedad(fotoId) {
   fotosNovedadesStamped = fotosNovedadesStamped.filter((f) => f.id !== fotoId);
   renderThumbsNovedades();
 }
+
 function guardarCierreJornada() {
   const id = document.getElementById("cierre-jornada-id").value.trim();
   const horaFin = document.getElementById("jornada-hora-fin").value.trim() || horaActualHHMM();
   const fileFin = document.getElementById("foto-fin-file").files[0];
+
   if (!id || !fileFin) {
     alert("Debes adjuntar la foto de finalización.");
     return;
   }
+
   const dbJornadas = JSON.parse(localStorage.getItem("ayax_jornadas_db") || "[]");
   const idx = dbJornadas.findIndex((j) => j.id === id);
   if (idx === -1) return;
+
   const finalizarCierre = (imgFinUrl) => {
     const j = dbJornadas[idx];
     const almuerzoMin = 0; // Sin descuento de descanso en esta fase
@@ -2820,6 +2491,7 @@ function guardarCierreJornada() {
     renderVistaJornada();
     switchTab("diasRegistrados");
   };
+
   if (fotoFinStamped) {
     finalizarCierre(fotoFinStamped);
   } else {
@@ -2828,7 +2500,7 @@ function guardarCierreJornada() {
       fileFin,
       "canvas-fin-preview",
       [
-        `AYAX GRÚAS · CIERRE DE DÍA`,
+        "AYAX GRÚAS · CIERRE DE DÍA",
         `Cliente: ${jActiva.cliente}`,
         `Fecha: ${formatearFechaDDMMAAAA(jActiva.fecha)} | Hora Fin: ${horaFin}`,
         `Ubicación: ${jActiva.direccion}`
@@ -2837,6 +2509,7 @@ function guardarCierreJornada() {
     );
   }
 }
+
 function renderTarjetaDiaCerrado(j) {
   const c = normalizarCalculoJornada(j, j.calculo || {});
   const fechaBonita = formatearFechaDDMMAAAA(j.fecha);
@@ -2848,6 +2521,7 @@ function renderTarjetaDiaCerrado(j) {
       ${tieneFin ? `<div style="border: 1px solid #cbd5e1; border-radius: 6px; padding: 4px; background: #fff;"><div style="font-size: 0.72rem; font-weight: 700; color: #c2410c; margin-bottom: 4px;">Foto Cierre</div><img src="${j.fotoFin}" alt="Cierre" style="width: 100%; height: auto; border-radius: 4px; display: block;"></div>` : ""}
     </div>
   `;
+
   return `
     <details class="card" style="margin-bottom: 8px; padding: 10px 12px; border-left: 4px solid #27ae60;">
       <summary style="cursor: pointer; list-style: none; display: flex; justify-content: space-between; align-items: center; gap: 8px;">
@@ -2877,6 +2551,7 @@ function renderTarjetaDiaCerrado(j) {
     </details>
   `;
 }
+
 function renderListaDiasRegistrados() {
   const user = JSON.parse(localStorage.getItem("usuario_activo"));
   const cont = document.getElementById("lista-dias-registrados-mes");
@@ -2892,12 +2567,14 @@ function renderListaDiasRegistrados() {
     .filter((j) => j.estado === "cerrada" && j.empleadoId === user.phone && (j.mesClave || obtenerClaveMes(j.fecha)) === mesActual)
     .filter((j) => !fechaFiltro || j.fecha === fechaFiltro)
     .sort((a, b) => b.fecha.localeCompare(a.fecha));
+
   if (!diasMes.length) {
     cont.innerHTML = `<p class="empty-msg">${fechaFiltro ? "No hay registros para esa fecha." : "No hay días cerrados registrados en este mes."}</p>`;
     return;
   }
   cont.innerHTML = diasMes.map(renderTarjetaDiaCerrado).join("");
 }
+
 function renderCarpetasHistorial() {
   const user = JSON.parse(localStorage.getItem("usuario_activo"));
   const cont = document.getElementById("carpetas-historial-meses");
@@ -2908,16 +2585,19 @@ function renderCarpetasHistorial() {
     .filter((j) => j.estado === "cerrada" && j.empleadoId === user.phone)
     .filter((j) => !fechaFiltro || j.fecha === fechaFiltro)
     .sort((a, b) => b.fecha.localeCompare(a.fecha));
+
   if (!cerradas.length) {
     cont.innerHTML = `<p class="empty-msg">${fechaFiltro ? "No hay registros en el historial para esa fecha." : "Aún no hay carpetas mensuales en el historial."}</p>`;
     return;
   }
+
   const gruposPorMes = {};
   cerradas.forEach((j) => {
     const clave = j.mesClave || obtenerClaveMes(j.fecha);
     if (!gruposPorMes[clave]) gruposPorMes[clave] = [];
     gruposPorMes[clave].push(j);
   });
+
   const mesesOrdenados = Object.keys(gruposPorMes).sort((a, b) => b.localeCompare(a));
   cont.innerHTML = mesesOrdenados.map((clave) => {
     const lista = gruposPorMes[clave];
@@ -2943,6 +2623,7 @@ function renderCarpetasHistorial() {
     `;
   }).join("");
 }
+
 function limpiarFiltroCalendario(inputId, fnRenderName) {
   const input = document.getElementById(inputId);
   if (input) input.value = "";
@@ -2950,6 +2631,7 @@ function limpiarFiltroCalendario(inputId, fnRenderName) {
     window[fnRenderName]();
   }
 }
+
 async function eliminarJornadaPorId(id) {
   if (!confirm("¿Deseas eliminar este registro?")) return;
   const dbJornadas = JSON.parse(localStorage.getItem("ayax_jornadas_db") || "[]");
@@ -2974,11 +2656,9 @@ async function eliminarJornadaPorId(id) {
   renderCarpetasHistorial();
   renderReporteContabilidad();
 }
+
 // ==========================================
 // CÁLCULO DE EXTRAS Y RECARGOS (COLOMBIA — 42h/SEM)
-// Esquema: Lun-Jue 8.5h | Vie 8.0h | Sáb 8.5h (Habilitado ordinario)
-// Precisión: 1 Minuto | Divisor: 210h/mes | Nocturno: 19:00-06:00
-// Extras completas (1.25 / 1.75) + Recargos (0.35 / 0.90 / 1.25 / 1.75)
 // ==========================================
 function normalizarCalculoJornada(jornada, calculoRaw) {
   const base = calculoRaw || {};
@@ -3004,8 +2684,16 @@ function normalizarCalculoJornada(jornada, calculoRaw) {
       valorPagar: 0
     };
   }
-  return base;
+  const extras = Number(base.totalHorasExtras ?? 0);
+  const recargos = Number(base.totalHorasRecargos ?? 0);
+  return {
+    ...base,
+    totalHorasExtras: extras,
+    totalHorasRecargos: recargos,
+    totalHorasConceptos: Number((extras + recargos).toFixed(2))
+  };
 }
+
 function calcularJornadaLaboral(fechaStr, horaInicioStr, horaFinStr, _almuerzoMinutos, salarioMensual) {
   const [y, m, d] = String(fechaStr || "").split("-").map(Number);
   const [hI, minI] = String(horaInicioStr || "00:00").split(":").map(Number);
@@ -3015,17 +2703,17 @@ function calcularJornadaLaboral(fechaStr, horaInicioStr, horaFinStr, _almuerzoMi
   if (fin < inicio) {
     fin.setDate(fin.getDate() + 1);
   }
-  const diaSemanaInicio = inicio.getDay(); // 0 = Dom, 1 = Lun, ..., 5 = Vie, 6 = Sáb
-  // Definición de jornada ordinaria del día de inicio:
-  // Lun-Jue: 8.5h | Vie: 8.0h | Sáb: 8.5h (Permite trabajar sábado si descansó entre semana) | Dom: 0.0h
+  const diaSemanaInicio = inicio.getDay();
   let jornadaOrdinariaDia = 8.5;
   if (diaSemanaInicio === 5) jornadaOrdinariaDia = 8.0;
   if (diaSemanaInicio === 6) jornadaOrdinariaDia = 8.5;
   if (diaSemanaInicio === 0) jornadaOrdinariaDia = 0.0;
+
   const totalBrutoHoras = Math.max(0, (fin - inicio) / (1000 * 60 * 60));
   const horasNetas = totalBrutoHoras;
   const festivosSet =
     typeof FESTIVOS_COLOMBIA !== "undefined" && FESTIVOS_COLOMBIA ? FESTIVOS_COLOMBIA : new Set();
+
   let heDiurna = 0;
   let heNocturna = 0;
   let recNocturno = 0;
@@ -3034,6 +2722,7 @@ function calcularJornadaLaboral(fechaStr, horaInicioStr, horaFinStr, _almuerzoMi
   let hedDominical = 0;
   let henDominical = 0;
   let horasAcumuladas = 0;
+
   const pasoMs = 60 * 1000;
   let cursor = new Date(inicio);
   while (cursor < fin) {
@@ -3049,6 +2738,7 @@ function calcularJornadaLaboral(fechaStr, horaInicioStr, horaFinStr, _almuerzoMi
     const horaDecimal = cursor.getHours() + cursor.getMinutes() / 60;
     const esNocturna = horaDecimal >= 19 || horaDecimal < 6;
     const superaJornada = horasAcumuladas + 1e-9 >= jornadaOrdinariaDia;
+
     if (esDomFest) {
       if (!superaJornada) {
         if (esNocturna) recNoctDom += duracionHoras;
@@ -3068,6 +2758,7 @@ function calcularJornadaLaboral(fechaStr, horaInicioStr, horaFinStr, _almuerzoMi
     horasAcumuladas += duracionHoras;
     cursor = siguiente;
   }
+
   const divisor =
     typeof DIVISOR_MENSUAL === "number" && DIVISOR_MENSUAL > 0 ? DIVISOR_MENSUAL : 210;
   const salarioBase = Number(salarioMensual) > 0 ? Number(salarioMensual) : SALARIO_BASE_DEFAULT;
@@ -3080,9 +2771,11 @@ function calcularJornadaLaboral(fechaStr, horaInicioStr, horaFinStr, _almuerzoMi
     recNoctDom * valorHoraOrd * 1.25 +
     hedDominical * valorHoraOrd * 1.25 +
     henDominical * valorHoraOrd * 1.75;
+
   const totalHorasExtras = Number((heDiurna + heNocturna + hedDominical + henDominical).toFixed(2));
   const totalHorasRecargos = Number((recNocturno + recDominical + recNoctDom).toFixed(2));
   const totalHorasConceptos = Number((totalHorasExtras + totalHorasRecargos).toFixed(2));
+
   return {
     esDomingoOFestivo: diaSemanaInicio === 0 || festivosSet.has(fechaStr),
     jornadaOrdinariaDia,
@@ -3101,6 +2794,7 @@ function calcularJornadaLaboral(fechaStr, horaInicioStr, horaFinStr, _almuerzoMi
     valorPagar: Math.round(valorExtrasYRecargos)
   };
 }
+
 // ==========================================
 // MÓDULO CONTABILIDAD (REPORTE DE HORARIOS CUMPLIDOS Y NÓMINA)
 // ==========================================
@@ -3115,6 +2809,7 @@ function renderReporteContabilidad() {
   const fechaFin = document.getElementById("filtro-fecha-fin-conta")?.value || "";
   const tipoReporte = document.getElementById("tipo-reporte-conta")?.value || "horarios";
   ultimoReporteTipoConta = tipoReporte;
+
   const txtRango = document.getElementById("txt-rango-activo");
   if (txtRango) {
     let rangoStr = "Filtro activo: ";
@@ -3125,6 +2820,7 @@ function renderReporteContabilidad() {
     rangoStr += ` · Modo: ${tipoReporte === "horarios" ? "Horarios Cumplidos" : "Liquidación de Nómina"}`;
     txtRango.innerText = rangoStr;
   }
+
   const dbJornadas = JSON.parse(localStorage.getItem("ayax_jornadas_db") || "[]");
   const filtradas = dbJornadas.filter((j) => {
     if (j.estado !== "cerrada" || !j.calculo) return false;
@@ -3133,22 +2829,26 @@ function renderReporteContabilidad() {
     if (fechaFin && j.fecha > fechaFin) return false;
     return true;
   }).sort((a, b) => a.fecha.localeCompare(b.fecha));
+
   const porEmpleado = {};
   filtradas.forEach((j) => {
     if (!porEmpleado[j.empleadoId]) porEmpleado[j.empleadoId] = { nombre: j.empleadoNombre, filas: [] };
     porEmpleado[j.empleadoId].filas.push(j);
   });
+
   const thead = document.getElementById("thead-contabilidad");
   const tbody = document.getElementById("tbody-contabilidad");
   const tfoot = document.getElementById("tfoot-contabilidad");
   if (!thead || !tbody || !tfoot) return;
   tbody.innerHTML = "";
   ultimoReporteFilasConta = [];
+
   let totalJornadasGlobal = 0;
   let totalHorasNetasGlobal = 0;
   let totalExtrasGlobal = 0;
   let totalRecargosGlobal = 0;
   let totalPagarGlobal = 0;
+
   if (tipoReporte === "horarios") {
     thead.innerHTML = `
       <tr>
@@ -3165,6 +2865,7 @@ function renderReporteContabilidad() {
         <th>Auditoría</th>
       </tr>
     `;
+
     Object.values(porEmpleado).forEach((grupo) => {
       let subJornadas = 0, subHorasNetas = 0;
       grupo.filas.forEach((f) => {
@@ -3182,6 +2883,7 @@ function renderReporteContabilidad() {
           estadoTxt = `Parcial (${hNetas}h / ${jBase}h)`;
           estadoColor = "#d97706";
         }
+
         ultimoReporteFilasConta.push({
           tipo: "registro",
           fecha: f.fecha,
@@ -3195,6 +2897,7 @@ function renderReporteContabilidad() {
           jornadaBase: jBase,
           estadoTxt
         });
+
         const tr = document.createElement("tr");
         tr.innerHTML = `
           <td>${f.fecha}</td>
@@ -3211,6 +2914,7 @@ function renderReporteContabilidad() {
         `;
         tbody.appendChild(tr);
       });
+
       totalJornadasGlobal += subJornadas;
       totalHorasNetasGlobal += subHorasNetas;
       ultimoReporteFilasConta.push({
@@ -3219,6 +2923,7 @@ function renderReporteContabilidad() {
         jornadas: subJornadas,
         horasNetas: Number(subHorasNetas.toFixed(2))
       });
+
       const trSub = document.createElement("tr");
       trSub.className = "subtotal-row";
       trSub.innerHTML = `
@@ -3228,6 +2933,7 @@ function renderReporteContabilidad() {
       `;
       tbody.appendChild(trSub);
     });
+
     tfoot.innerHTML = `
       <tr class="gran-total-row">
         <td colspan="7" style="text-align:right;">TOTAL GENERAL (${totalJornadasGlobal} jornadas):</td>
@@ -3259,6 +2965,7 @@ function renderReporteContabilidad() {
         <th>Valor a Pagar</th>
       </tr>
     `;
+
     Object.values(porEmpleado).forEach((grupo) => {
       let subExtras = 0, subRecargos = 0, subHoras = 0, subValor = 0;
       grupo.filas.forEach((f) => {
@@ -3271,6 +2978,7 @@ function renderReporteContabilidad() {
         subRecargos += hRecargos;
         subHoras += hTotal;
         subValor += valorFila;
+
         ultimoReporteFilasConta.push({
           tipo: "registro",
           fecha: f.fecha,
@@ -3292,6 +3000,7 @@ function renderReporteContabilidad() {
           totalHoras: Number(hTotal.toFixed(2)),
           valorPagar: valorFila
         });
+
         const tr = document.createElement("tr");
         tr.innerHTML = `
           <td>${f.fecha}</td>
@@ -3316,6 +3025,7 @@ function renderReporteContabilidad() {
         `;
         tbody.appendChild(tr);
       });
+
       totalExtrasGlobal += subExtras;
       totalRecargosGlobal += subRecargos;
       totalPagarGlobal += subValor;
@@ -3327,6 +3037,7 @@ function renderReporteContabilidad() {
         totalHoras: Number(subHoras.toFixed(2)),
         valorPagar: Math.round(subValor)
       });
+
       const trSub = document.createElement("tr");
       trSub.className = "subtotal-row";
       trSub.innerHTML = `
@@ -3339,6 +3050,7 @@ function renderReporteContabilidad() {
       `;
       tbody.appendChild(trSub);
     });
+
     tfoot.innerHTML = `
       <tr class="gran-total-row">
         <td colspan="8" style="text-align:right;">TOTAL GENERAL EXTRAS/RECARGOS:</td>
@@ -3350,6 +3062,7 @@ function renderReporteContabilidad() {
       </tr>
     `;
   }
+
   const resumenBox = document.getElementById("resumen-dinamico-conta");
   if (resumenBox) {
     if (empFiltro !== "todos" && porEmpleado[empFiltro]) {
@@ -3374,10 +3087,12 @@ function renderReporteContabilidad() {
     }
   }
 }
+
 function exportarExcelContabilidad() {
   const tipoReporte = ultimoReporteTipoConta;
   let encabezados = [];
   let filasHtml = "";
+
   if (tipoReporte === "horarios") {
     encabezados = [
       "Fecha", "Empleado", "Cliente", "Dirección", "Hora Entrada", "Hora Salida",
@@ -3430,6 +3145,7 @@ function exportarExcelContabilidad() {
       }
     });
   }
+
   const htmlExcel = `
     <html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
     <head><meta charset="UTF-8"></head>
@@ -3440,6 +3156,7 @@ function exportarExcelContabilidad() {
       </table>
     </body>
     </html>`;
+
   const blob = new Blob([htmlExcel], { type: "application/vnd.ms-excel;charset=utf-8;" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
@@ -3450,6 +3167,7 @@ function exportarExcelContabilidad() {
   document.body.removeChild(a);
   URL.revokeObjectURL(url);
 }
+
 function abrirModalAuditoria(id) {
   const dbJornadas = JSON.parse(localStorage.getItem("ayax_jornadas_db") || "[]");
   const j = dbJornadas.find((item) => item.id === id);
@@ -3457,6 +3175,7 @@ function abrirModalAuditoria(id) {
   const c = normalizarCalculoJornada(j, j.calculo);
   const valorPagar = Number(c.valorPagar || 0);
   document.getElementById("auditoria-titulo-txt").innerText = `Auditoría · ${j.empleadoNombre}`;
+
   const novValidas = Array.isArray(j.fotosNovedades) ? j.fotosNovedades.filter(esUrlImagenValida) : [];
   const novHtml = novValidas.length
     ? `<div class="audit-grid">${novValidas.map((f, i) => `
@@ -3467,6 +3186,7 @@ function abrirModalAuditoria(id) {
         </div>
       `).join("")}</div>`
     : `<p class="muted">Sin fotos adicionales de novedad.</p>`;
+
   const inicioCardHtml = esUrlImagenValida(j.fotoInicio)
     ? `<div class="audit-photo-card">
         <strong>Foto de Inicio (Apertura)</strong>
@@ -3474,6 +3194,7 @@ function abrirModalAuditoria(id) {
         <button type="button" class="btn-secondary-small" style="width: 100%; margin-top: 6px;" onclick="abrirVisorFoto('Foto de Inicio · ${j.empleadoNombre}', this.previousElementSibling.src)">🔍 Ver completa</button>
       </div>`
     : `<div class="audit-photo-card"><strong>Foto de Inicio (Apertura)</strong><p class="muted" style="margin-top:8px;">Respaldada en Google Drive</p></div>`;
+
   const finCardHtml = esUrlImagenValida(j.fotoFin)
     ? `<div class="audit-photo-card">
         <strong>Foto de Cierre (Finalización)</strong>
@@ -3481,6 +3202,7 @@ function abrirModalAuditoria(id) {
         <button type="button" class="btn-secondary-small" style="width: 100%; margin-top: 6px;" onclick="abrirVisorFoto('Foto de Cierre · ${j.empleadoNombre}', this.previousElementSibling.src)">🔍 Ver completa</button>
       </div>`
     : `<div class="audit-photo-card"><strong>Foto de Cierre (Finalización)</strong><p class="muted" style="margin-top:8px;">Respaldada en Google Drive</p></div>`;
+
   document.getElementById("auditoria-body-content").innerHTML = `
     <div class="audit-summary">
       <strong>Cliente:</strong> ${j.cliente}<br>
@@ -3500,6 +3222,7 @@ function abrirModalAuditoria(id) {
   `;
   document.getElementById("modalAuditoriaConta").classList.remove("hidden");
 }
+
 function abrirVisorFoto(titulo, src) {
   if (!src) return;
   const modal = document.getElementById("modalVisorFoto");
@@ -3509,15 +3232,18 @@ function abrirVisorFoto(titulo, src) {
   if (imgEl) imgEl.src = src;
   if (modal) modal.classList.remove("hidden");
 }
+
 function cerrarVisorFoto() {
   const modal = document.getElementById("modalVisorFoto");
   const imgEl = document.getElementById("visor-foto-img");
   if (modal) modal.classList.add("hidden");
   if (imgEl) imgEl.src = "";
 }
+
 function cerrarModalAuditoria() {
   document.getElementById("modalAuditoriaConta").classList.add("hidden");
 }
+
 // ==========================================
 // RENDERIZADO DE TAREAS PENDIENTES (OPERARIO Y PROYECTOS)
 // ==========================================
@@ -3534,6 +3260,7 @@ function renderTasks() {
   const esAdmin = normalizarTexto(usuarioActivo?.role) === "admin";
   const nombreUsuario = normalizarTexto(usuarioActivo?.name);
   let countP = 0;
+
   savedTasks.forEach((task) => {
     const estado = task.estado || "pendiente";
     const asignadaAlUsuario = !task.operador || normalizarTexto(task.operador) === nombreUsuario || esAdmin;
@@ -3557,10 +3284,12 @@ function renderTasks() {
       containerPendientes.appendChild(card);
     }
   });
+
   const countPendElem = document.getElementById("countPendientes");
   if (countPendElem) countPendElem.innerText = countP;
   filterFinalized();
 }
+
 // ==========================================
 // PANEL EXCLUSIVO DE REDES (DANILO) - DESCARGA ZIP
 // ==========================================
@@ -3573,10 +3302,12 @@ function renderPanelRedesParaDanilo() {
   if (searchBox) searchBox.classList.add("hidden");
   containerFinalizadas.innerHTML = "";
   const savedTasks = JSON.parse(localStorage.getItem("ayax_tasks_db") || "[]");
+
   const headerNotice = document.createElement("div");
   headerNotice.style.cssText = "background: #e0f2fe; color: #0369a1; padding: 12px; border-radius: 6px; margin-bottom: 12px; font-weight: bold; border: 1px solid #bae6fd; font-size: 0.85rem;";
   headerNotice.innerHTML = `📥 Descargar fotos redes`;
   containerFinalizadas.appendChild(headerNotice);
+
   const tabsContainer = document.createElement("div");
   tabsContainer.style.cssText = "display: flex; gap: 8px; margin-bottom: 15px;";
   tabsContainer.innerHTML = `
@@ -3588,6 +3319,7 @@ function renderPanelRedesParaDanilo() {
     </button>
   `;
   containerFinalizadas.appendChild(tabsContainer);
+
   const tareasFiltradas = savedTasks.filter((task) => {
     let cantFotosTotal = 0;
     if (task.diasDetalle && task.diasDetalle.length > 0) {
@@ -3596,6 +3328,7 @@ function renderPanelRedesParaDanilo() {
     if (cantFotosTotal === 0) return false;
     return tabRedesActiva === "pendientes" ? !task.descargadoRedes : task.descargadoRedes === true;
   });
+
   if (tareasFiltradas.length === 0) {
     const emptyMsg = document.createElement("p");
     emptyMsg.className = "empty-msg";
@@ -3607,6 +3340,7 @@ function renderPanelRedesParaDanilo() {
     containerFinalizadas.appendChild(emptyMsg);
     return;
   }
+
   tareasFiltradas.forEach((task) => {
     const cantFotosTotal = task.diasDetalle.reduce((acc, d) => acc + (d.fotosLista ? d.fotosLista.length : 0), 0);
     const isFinalizada = task.estado === "finalizada";
@@ -3633,10 +3367,12 @@ function renderPanelRedesParaDanilo() {
     containerFinalizadas.appendChild(card);
   });
 }
+
 function cambiarTabRedes(tab) {
   tabRedesActiva = tab;
   renderPanelRedesParaDanilo();
 }
+
 async function descargarEvidenciasTarea(taskId) {
   let savedTasks = JSON.parse(localStorage.getItem("ayax_tasks_db") || "[]");
   const task = savedTasks.find((t) => String(t.id) === String(taskId));
@@ -3648,6 +3384,7 @@ async function descargarEvidenciasTarea(taskId) {
     alert("La librería JSZip no está cargada en la aplicación.");
     return;
   }
+
   savedTasks = savedTasks.map((t) => {
     if (String(t.id) === String(taskId)) {
       return {
@@ -3660,10 +3397,12 @@ async function descargarEvidenciasTarea(taskId) {
   });
   localStorage.setItem("ayax_tasks_db", JSON.stringify(savedTasks));
   renderPanelRedesParaDanilo();
+
   const zip = new JSZip();
   const folderName = `Tarea_${String(task.id).replace(/[^a-zA-Z0-9]/g, "_")}_${String(task.cliente || "").replace(/[^a-zA-Z0-9]/g, "_")}`;
   const taskFolder = zip.folder(folderName);
   let fotosAgregadas = 0;
+
   task.diasDetalle.forEach((day) => {
     if (day.fotosLista && day.fotosLista.length > 0) {
       day.fotosLista.forEach((fotoObj, index) => {
@@ -3681,10 +3420,12 @@ async function descargarEvidenciasTarea(taskId) {
       });
     }
   });
+
   if (fotosAgregadas === 0) {
     alert("No se encontraron archivos de imagen adjuntos en esta tarea.");
     return;
   }
+
   try {
     const content = await zip.generateAsync({ type: "blob" });
     const link = document.createElement("a");
@@ -3697,6 +3438,7 @@ async function descargarEvidenciasTarea(taskId) {
     console.error("Error al generar el ZIP:", err);
   }
 }
+
 // ==========================================
 // FILTRADO DE TAREAS FINALIZADAS
 // ==========================================
@@ -3710,17 +3452,20 @@ function filterFinalized() {
   if (pdfBox) pdfBox.classList.remove("hidden");
   const searchBox = document.querySelector("#secFinalizadas .search-box");
   if (searchBox) searchBox.classList.remove("hidden");
+
   const textQuery = document.getElementById("searchInput") ? document.getElementById("searchInput").value.toLowerCase().trim() : "";
   const dateQuery = document.getElementById("searchDate") ? document.getElementById("searchDate").value : "";
   const containerFinalizadas = document.getElementById("listFinalizadas");
   if (!containerFinalizadas) return;
   containerFinalizadas.innerHTML = "";
+
   const savedTasks = JSON.parse(localStorage.getItem("ayax_tasks_db") || "[]");
   const now = new Date();
   const currentMonth = now.getMonth();
   const currentYear = now.getFullYear();
   let matchCount = 0;
   let totalFinalizedCount = 0;
+
   savedTasks.forEach((task) => {
     if (task.estado === "finalizada") {
       const taskDateObj = new Date(task.fechaFinalizacion || task.fechaCreacion || Date.now());
@@ -3749,6 +3494,7 @@ function filterFinalized() {
       }
     }
   });
+
   const countElem = document.getElementById("countFinalizadas");
   if (countElem) countElem.innerText = totalFinalizedCount;
   const btnPdfContainer = document.getElementById("pdfButtonContainer");
@@ -3759,6 +3505,7 @@ function filterFinalized() {
     if (btnPdfContainer) btnPdfContainer.classList.remove("hidden");
   }
 }
+
 // ==========================================
 // CONTROL DEL WIZARD DE TAREAS (OPERARIOS / ADMIN)
 // ==========================================
@@ -3775,6 +3522,7 @@ function openTask(id) {
     ? { ...t, estado: "en_proceso", fechaInicioEjecucion: new Date().toISOString() }
     : t);
   localStorage.setItem("ayax_tasks_db", JSON.stringify(savedTasks));
+
   currentActiveTaskId = id;
   document.getElementById("mainNavTabs").classList.add("hidden");
   document.getElementById("secPendientes").classList.add("hidden");
@@ -3786,6 +3534,7 @@ function openTask(id) {
   const daysListContainer = document.getElementById("daysListContainer");
   if (daysListContainer) daysListContainer.innerHTML = "";
   totalDaysCreated = 0;
+
   if (task.diasDetalle && task.diasDetalle.length > 0) {
     currentDaysData = [...task.diasDetalle];
     totalDaysCreated = currentDaysData.length;
@@ -3795,6 +3544,7 @@ function openTask(id) {
   }
   addNewDay();
 }
+
 function closeWizard() {
   document.getElementById("secWizard").classList.add("hidden");
   document.getElementById("secSignatures").classList.add("hidden");
@@ -3803,6 +3553,7 @@ function closeWizard() {
   document.getElementById("secPendientes").classList.remove("hidden");
   renderTasks();
 }
+
 // ==========================================
 // GESTIÓN DE DÍAS Y MÚLTIPLES FOTOS
 // ==========================================
@@ -3820,6 +3571,7 @@ function addNewDay() {
     const sel = currentTask.maquinaria && normalizarTexto(currentTask.maquinaria) === normalizarTexto(v.etiqueta) ? "selected" : "";
     return `<option value="${v.etiqueta}" ${sel}>${v.etiqueta}</option>`;
   }).join("");
+
   const container = document.getElementById("daysContainer");
   const dayCard = document.createElement("div");
   dayCard.className = "day-card";
@@ -3929,6 +3681,7 @@ function addNewDay() {
   `;
   container.appendChild(dayCard);
 }
+
 function procesarFotoMulti(event, dayNum) {
   const file = event.target.files[0];
   if (!file) return;
@@ -3946,6 +3699,7 @@ function procesarFotoMulti(event, dayNum) {
       ctx.fillRect(0, img.height, canvas.width, footerHeight);
       ctx.fillStyle = "#BF956E";
       ctx.fillRect(0, img.height, canvas.width, 6);
+
       const savedTasks = JSON.parse(localStorage.getItem("ayax_tasks_db") || "[]");
       const currentTask = savedTasks.find((t) => String(t.id) === String(currentActiveTaskId)) || {};
       const clienteNombre = currentTask.cliente || "CLIENTE GENERAL";
@@ -3958,9 +3712,11 @@ function procesarFotoMulti(event, dayNum) {
       const ahora = new Date();
       const fechaActual = ahora.toLocaleDateString();
       const horaActual = ahora.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+
       const colIzquierdaX = Math.max(15, Math.floor(canvas.width * 0.025));
       const colDerechaX = Math.floor(canvas.width * 0.52);
       const fontSize = Math.max(12, Math.floor(canvas.width * 0.021));
+
       ctx.fillStyle = "#FFFFFF";
       ctx.font = `bold ${fontSize + 2}px sans-serif`;
       ctx.fillText(`AYAX | ${numTarea}`, colIzquierdaX, img.height + 32);
@@ -3970,6 +3726,7 @@ function procesarFotoMulti(event, dayNum) {
       ctx.fillText(`Fecha: ${fechaActual}`, colDerechaX, img.height + 64);
       ctx.fillText(`Ciudad: ${ciudadTexto}`, colIzquierdaX, img.height + 96);
       ctx.fillText(`Hora: ${horaActual}`, colDerechaX, img.height + 96);
+
       const fotoSelladaBase64 = canvas.toDataURL("image/jpeg", 0.9);
       fotosDiaTemporal.push({
         data: fotoSelladaBase64,
@@ -3983,6 +3740,7 @@ function procesarFotoMulti(event, dayNum) {
   };
   reader.readAsDataURL(file);
 }
+
 function renderGaleriaMiniaturas(dayNum) {
   const galeria = document.getElementById(`galeria-fotos-${dayNum}`);
   if (!galeria) return;
@@ -3998,13 +3756,16 @@ function renderGaleriaMiniaturas(dayNum) {
     galeria.appendChild(contenedorMini);
   });
 }
+
 function verFotoGrande(base64Url) {
   abrirVisorFoto("Vista Previa de Evidencia", base64Url);
 }
+
 function eliminarFotoTemporal(dayNum, index) {
   fotosDiaTemporal.splice(index, 1);
   renderGaleriaMiniaturas(dayNum);
 }
+
 function setNow(fieldId) {
   const now = new Date();
   const hours = String(now.getHours()).padStart(2, "0");
@@ -4018,6 +3779,7 @@ function setNow(fieldId) {
     }
   }
 }
+
 function calculateHours(dayNum) {
   const hini = document.getElementById(`hini-day-${dayNum}`).value;
   const hfin = document.getElementById(`hfin-day-${dayNum}`).value;
@@ -4035,6 +3797,7 @@ function calculateHours(dayNum) {
     display.innerText = `${hours} Horas`;
   }
 }
+
 function saveDayRecord(dayNum) {
   const savedTasksCheck = JSON.parse(localStorage.getItem("ayax_tasks_db") || "[]");
   const tareaActual = savedTasksCheck.find((t) => String(t.id) === String(currentActiveTaskId));
@@ -4043,6 +3806,7 @@ function saveDayRecord(dayNum) {
     closeWizard();
     return;
   }
+
   const dir = document.getElementById(`dir-day-${dayNum}`).value;
   const desc = document.getElementById(`desc-day-${dayNum}`).value;
   const grua = document.getElementById(`grua-day-${dayNum}`).value;
@@ -4057,6 +3821,7 @@ function saveDayRecord(dayNum) {
   const ureai = document.getElementById(`ureai-day-${dayNum}`)?.value || "";
   const ureaf = document.getElementById(`ureaf-day-${dayNum}`)?.value || "";
   const observaciones = document.getElementById(`obs-day-${dayNum}`).value || "Sin novedades";
+
   if (!dir || !desc || !grua || !op || !ap || !hini || !hfin || !kmini || !kmfin) {
     alert("Por favor complete todos los campos obligatorios (*)");
     return;
@@ -4065,8 +3830,11 @@ function saveDayRecord(dayNum) {
     alert("⚠️ ¡Atención! Debe tomar o adjuntar al menos una foto de evidencia para este día.");
     return;
   }
+
   const hoursDisplay = document.getElementById(`hours-display-${dayNum}`);
   const hoursWorked = hoursDisplay && hoursDisplay.dataset.hours ? parseFloat(hoursDisplay.dataset.hours) : 0.0;
+  const cantidadFotosGuardadas = fotosDiaTemporal.length;
+
   const dayData = {
     dayNum,
     fechaRegistro: obtenerFechaLocalYYYYMMDD(),
@@ -4088,13 +3856,15 @@ function saveDayRecord(dayNum) {
     tieneEvidenciaFotografica: true,
     fotosLista: [...fotosDiaTemporal]
   };
+
   currentDaysData.push(dayData);
   sincronizarAvanceEnSegundoPlano();
   renderDaysAccordion();
   document.getElementById("daysContainer").innerHTML = "";
-  alert(`Día #${dayNum} guardado correctamente con ${fotosDiaTemporal.length} foto(s) de evidencia.`);
+  alert(`Día #${dayNum} guardado correctamente con ${cantidadFotosGuardadas} foto(s) de evidencia.`);
   fotosDiaTemporal = [];
 }
+
 function sincronizarAvanceEnSegundoPlano() {
   let savedTasks = JSON.parse(localStorage.getItem("ayax_tasks_db") || "[]");
   const totalHoursSum = currentDaysData.reduce((acc, day) => acc + (day.horasTrabajadas || 0), 0);
@@ -4113,6 +3883,7 @@ function sincronizarAvanceEnSegundoPlano() {
   });
   localStorage.setItem("ayax_tasks_db", JSON.stringify(savedTasks));
 }
+
 function renderDaysAccordion() {
   const container = document.getElementById("daysListContainer");
   if (!container) return;
@@ -4138,6 +3909,7 @@ function renderDaysAccordion() {
     container.appendChild(details);
   });
 }
+
 // ==========================================
 // FIRMAS, CIERRE Y REPORTE PDF DE TAREAS
 // ==========================================
@@ -4156,23 +3928,28 @@ async function goToSignSection() {
   initSignCanvas("canvasOperador");
   initSignCanvas("canvasCliente");
 }
+
 function backToWizardDays() {
   document.getElementById("secSignatures").classList.add("hidden");
   document.getElementById("secWizard").classList.remove("hidden");
 }
+
 function initSignCanvas(canvasId) {
   const canvas = document.getElementById(canvasId);
   if (!canvas) return;
   const ctx = canvas.getContext("2d");
   let painting = false;
+
   function startPosition(e) {
     painting = true;
     draw(e);
   }
+
   function endPosition() {
     painting = false;
     ctx.beginPath();
   }
+
   function draw(e) {
     if (!painting) return;
     ctx.lineWidth = 2;
@@ -4186,6 +3963,7 @@ function initSignCanvas(canvasId) {
     ctx.beginPath();
     ctx.moveTo(x, y);
   }
+
   canvas.onmousedown = startPosition;
   canvas.onmouseup = endPosition;
   canvas.onmousemove = draw;
@@ -4193,12 +3971,14 @@ function initSignCanvas(canvasId) {
   canvas.ontouchend = (e) => { endPosition(); e.preventDefault(); };
   canvas.ontouchmove = (e) => { draw(e); e.preventDefault(); };
 }
+
 function clearCanvas(canvasId) {
   const canvas = document.getElementById(canvasId);
   if (!canvas) return;
   const ctx = canvas.getContext("2d");
   ctx.clearRect(0, 0, canvas.width, canvas.height);
 }
+
 function finalizeTask() {
   const totalHoursSum = currentDaysData.reduce((acc, day) => acc + (day.horasTrabajadas || 0), 0);
   let savedTasks = JSON.parse(localStorage.getItem("ayax_tasks_db") || "[]");
@@ -4220,6 +4000,7 @@ function finalizeTask() {
   alert(`¡Tarea ${currentActiveTaskId} finalizada con éxito! Quedó disponible en Tareas Finalizadas y en el panel de Redes.`);
   showReportView(currentActiveTaskId);
 }
+
 function showReportView(id) {
   document.getElementById("secSignatures").classList.add("hidden");
   const secReporte = document.getElementById("secReporte");
@@ -4235,221 +4016,241 @@ function showReportView(id) {
       <p><strong>Total Días Registrados:</strong> ${task.totalDias || 1}</p>
       <p><strong>Total Horas Acumuladas:</strong> ${task.totalHoras || 0.0} Horas</p>
       <hr style="margin: 10px 0; border: 0; border-top: 1px solid #DDC9B8;">
-      <p style="font-size: 0.8rem; color: #27ae60; font-weight: 700;">Estado: Finalizado</p>
+      <p style="font-weight: bold; color: #040B5D; margin-bottom: 6px;">Detalle por Día:</p>
     `;
+    (task.diasDetalle || []).forEach((d) => {
+      htmlDetails += `
+        <div style="background: #ffffff; padding: 8px; border-radius: 6px; border: 1px solid #e2e8f0; margin-bottom: 6px;">
+          <strong>Día #${d.dayNum}</strong> · ${d.grua} (${d.horasTrabajadas} hrs)<br>
+          <span class="muted">Op: ${d.operador} | Ap: ${d.aparejador} | Km/Hr: ${d.kmInicial} - ${d.kmFinal}</span><br>
+          <span class="muted">Comb: ${d.combustibleInicial || "-"} → ${d.combustibleFinal || "-"} | Urea: ${d.ureaInicial || "-"} → ${d.ureaFinal || "-"}</span><br>
+          <span><strong>Obs:</strong> ${d.observaciones || "Sin novedades"}</span>
+        </div>
+      `;
+    });
   }
   document.getElementById("reportContent").innerHTML = htmlDetails;
 }
+
 function descargarReportePDF() {
-  const startDate = document.getElementById("pdfStartDate").value;
-  const endDate = document.getElementById("pdfEndDate").value;
+  const startDate = document.getElementById("pdfStartDate") ? document.getElementById("pdfStartDate").value : "";
+  const endDate = document.getElementById("pdfEndDate") ? document.getElementById("pdfEndDate").value : "";
   if (!startDate || !endDate) {
-    alert("Por favor seleccione una fecha de inicio y una fecha final para el reporte.");
+    alert("Por favor seleccione fecha inicial y fecha final.");
     return;
   }
   const savedTasks = JSON.parse(localStorage.getItem("ayax_tasks_db") || "[]");
   const filteredTasks = savedTasks.filter((t) => {
     if (t.estado !== "finalizada") return false;
-    const taskDateStr = obtenerFechaLocalYYYYMMDD(new Date(t.fechaFinalizacion || t.fechaCierre || t.fechaCreacion || Date.now()));
-    return taskDateStr >= startDate && taskDateStr <= endDate;
+    const dStr = obtenerFechaLocalYYYYMMDD(new Date(t.fechaFinalizacion || t.fechaCreacion || Date.now()));
+    return dStr >= startDate && dStr <= endDate;
   });
-  if (filteredTasks.length === 0) {
-    alert(`No hay tareas finalizadas en el rango del ${startDate} al ${endDate}.`);
+  if (!filteredTasks.length) {
+    alert("No hay tareas finalizadas en ese rango de fechas.");
     return;
   }
-  const printWindow = window.open("", "_blank");
-  let htmlContent = `
-    <html>
-    <head>
-    <title>Reporte Consolidado - Ayax Grúas Pereira</title>
-    <style>
-      body { font-family: Arial, sans-serif; padding: 20px; color: #111; }
-      h2 { color: #040B5D; text-align: center; margin: 5px 0; }
-      p { font-size: 0.9rem; margin: 4px 0; }
-      .subtitle { text-align: center; color: #666; font-size: 0.85rem; margin-bottom: 15px; }
-      .task-box { border: 1px solid #DDC9B8; padding: 12px; margin-bottom: 12px; border-radius: 6px; background: #fdfbf7; }
-      .header-info { display: flex; justify-content: space-between; font-weight: bold; color: #040B5D; border-bottom: 1px solid #DDC9B8; padding-bottom: 4px; margin-bottom: 6px; }
-      .day-det { font-size: 0.85rem; color: #333; margin-left: 10px; border-left: 2px solid #BF956E; padding-left: 6px; margin-top: 6px; }
-      .total-general { background: #040B5D; color: white; padding: 10px; text-align: right; font-weight: bold; border-radius: 6px; margin-top: 15px; }
-    </style>
-    </head>
-    <body>
-    <h2>AYAX - GRÚAS PEREIRA</h2>
-    <div class="subtitle">Reporte Consolidado de Operaciones | Desde: ${startDate} Hasta: ${endDate}</div>
-    <hr style="border: 0; border-top: 2px solid #BF956E; margin: 15px 0;">
-  `;
-  let totalGeneralHoras = 0;
-  filteredTasks.forEach((task) => {
-    const fecha = new Date(task.fechaFinalizacion || task.fechaCierre || task.fechaCreacion || Date.now()).toLocaleDateString();
-    totalGeneralHoras += parseFloat(task.totalHoras || 0);
-    htmlContent += `
-      <div class="task-box">
-        <div class="header-info">
-          <span>Servicio ${task.id} - Cliente: ${task.cliente}</span>
-          <span>Fecha: ${fecha}</span>
-        </div>
-        <p><strong>Dirección:</strong> ${task.direccion || "N/A"}</p>
-        <p><strong>Total Días:</strong> ${task.totalDias || 1}</p>
-    `;
-    if (task.diasDetalle && task.diasDetalle.length > 0) {
-      task.diasDetalle.forEach((d) => {
-        htmlContent += `
-          <div class="day-det">
-            <p><strong>Día #${d.dayNum}:</strong> ${d.labor || "Labor en campo"}</p>
-            <p><strong>Operador:</strong> ${d.operador} &nbsp;|&nbsp; <strong>Aparejador:</strong> ${d.aparejador}</p>
-            <p style="color: #27ae60; font-weight: bold;">Horas empleadas: ${d.horasTrabajadas} Horas</p>
-          </div>
-        `;
-      });
-    }
-    htmlContent += `
-        <p style="text-align: right; font-weight: bold; color: #040B5D; margin-top: 8px;">Total Tarea: ${task.totalHoras || 0} Horas</p>
-      </div>
+  if (typeof html2pdf === "undefined") {
+    alert("La librería html2pdf no está cargada.");
+    return;
+  }
+
+  let rowsHtml = "";
+  let totalHorasRango = 0;
+  filteredTasks.forEach((t) => {
+    const h = parseFloat(t.totalHoras || 0);
+    totalHorasRango += h;
+    rowsHtml += `
+      <tr>
+        <td style="border:1px solid #ccc; padding:6px;">${t.id}</td>
+        <td style="border:1px solid #ccc; padding:6px;">${t.cliente}</td>
+        <td style="border:1px solid #ccc; padding:6px;">${t.maquinaria || "N/A"}</td>
+        <td style="border:1px solid #ccc; padding:6px;">${t.totalDias || 1}</td>
+        <td style="border:1px solid #ccc; padding:6px;">${h.toFixed(1)}</td>
+      </tr>
     `;
   });
-  htmlContent += `
-    <div class="total-general">
-      Total Horas Acumuladas en el Periodo: ${totalGeneralHoras.toFixed(1)} Horas
-    </div>
-    <script>window.onload = function() { window.print(); }</script>
-    </body>
-    </html>
+
+  const element = document.createElement("div");
+  element.style.padding = "20px";
+  element.style.fontFamily = "sans-serif";
+  element.innerHTML = `
+    <h2 style="color:#040B5D; margin-bottom:4px;">AYAX - GRÚAS PEREIRA</h2>
+    <p style="font-size:12px; color:#555; margin-bottom:14px;">Reporte de Servicios Finalizados (${formatearFechaDDMMAAAA(startDate)} al ${formatearFechaDDMMAAAA(endDate)})</p>
+    <table style="width:100%; border-collapse:collapse; font-size:12px;">
+      <thead>
+        <tr style="background:#040B5D; color:#fff;">
+          <th style="border:1px solid #040B5D; padding:6px;">Código</th>
+          <th style="border:1px solid #040B5D; padding:6px;">Cliente</th>
+          <th style="border:1px solid #040B5D; padding:6px;">Equipo</th>
+          <th style="border:1px solid #040B5D; padding:6px;">Días</th>
+          <th style="border:1px solid #040B5D; padding:6px;">Horas</th>
+        </tr>
+      </thead>
+      <tbody>${rowsHtml}</tbody>
+    </table>
+    <p style="margin-top:12px; font-weight:bold; color:#040B5D;">Total Horas del Periodo: ${totalHorasRango.toFixed(1)} h</p>
   `;
-  printWindow.document.write(htmlContent);
-  printWindow.document.close();
+
+  html2pdf().from(element).save(`reporte_ayax_${startDate}_a_${endDate}.pdf`);
 }
+
 // ==========================================
-// LIMPIEZA DE TAREAS SINCRONIZADAS
+// SINCRONIZACIÓN CON NEON POSTGRESQL (/api/jornadas)
 // ==========================================
-function purgeSyncedTasks() {
-  const savedTasks = JSON.parse(localStorage.getItem("ayax_tasks_db") || "[]");
-  const cleanedTasks = savedTasks.filter((task) => task.estado !== "sincronizada");
-  localStorage.setItem("ayax_tasks_db", JSON.stringify(cleanedTasks));
-}
-// ==========================================
-// SINCRONIZACIÓN DE JORNADAS CON NEON (/api/jornadas) Y GOOGLE DRIVE
-// ==========================================
-function normalizarJornadaDesdeDB(row) {
-  let fotosNov = row.fotos_novedades || row.fotosNovedades || [];
-  if (typeof fotosNov === "string") {
-    try { fotosNov = JSON.parse(fotosNov); } catch { fotosNov = []; }
-  }
-  let calc = row.calculo || null;
-  if (typeof calc === "string") {
-    try { calc = JSON.parse(calc); } catch { calc = null; }
-  }
-  const fechaStr = String(row.fecha || "").slice(0, 10);
-  const empId = String(row.empleado_id || row.empleadoId || "");
-  const users = typeof getDBUsers === "function" ? getDBUsers() : [];
-  const userMatch = users.find((u) => String(u.phone) === empId);
-  const salarioResuelto =
-    Number(row.salario) > 0
-      ? Number(row.salario)
-      : (userMatch && Number(userMatch.salary) > 0 ? Number(userMatch.salary) : SALARIO_BASE_DEFAULT);
-  return {
-    id: String(row.id),
-    empleadoId: empId,
-    empleadoNombre: String(row.empleado_nombre || row.empleadoNombre || userMatch?.name || ""),
-    salario: salarioResuelto,
-    fecha: fechaStr,
-    mesClave: String(row.mes_clave || row.mesClave || fechaStr.slice(0, 7)),
-    cliente: String(row.cliente || ""),
-    direccion: String(row.direccion || ""),
-    horaInicio: String(row.hora_inicio || row.horaInicio || ""),
-    fotoInicio: row.foto_inicio || row.fotoInicio || null,
-    estado: String(row.estado || "abierta"),
-    horaFin: row.hora_fin || row.horaFin || null,
-    fotoFin: row.foto_fin || row.fotoFin || null,
-    almuerzoMin: 0,
-    observaciones: String(row.observaciones || ""),
-    fotosNovedades: Array.isArray(fotosNov) ? fotosNov : [],
-    calculo: calc
-  };
-}
 async function guardarJornadaEnNube(jornada) {
-  if (!jornada || !jornada.id) return false;
-  marcarJornadaPendienteSync(jornada.id);
-  if (!navigator.onLine) {
-    return false;
-  }
+  if (!jornada || !jornada.id) return;
+  const jornadaId = String(jornada.id);
+  marcarJornadaPendienteSync(jornadaId);
+  if (!navigator.onLine) return;
+
   try {
-    const jornadaConDrive = await resolverFotosJornadaParaDrive(jornada);
-    const dbJornadas = JSON.parse(localStorage.getItem("ayax_jornadas_db") || "[]");
-    const idx = dbJornadas.findIndex((item) => String(item.id) === String(jornadaConDrive.id));
-    if (idx !== -1) {
-      dbJornadas[idx] = jornadaConDrive;
-      localStorage.setItem("ayax_jornadas_db", JSON.stringify(dbJornadas));
+    const jornadaConUrls = await resolverFotosJornadaParaDrive(jornada);
+    const dbLocal = JSON.parse(localStorage.getItem("ayax_jornadas_db") || "[]");
+    const idxLocal = dbLocal.findIndex((item) => String(item.id) === jornadaId);
+    if (idxLocal !== -1) {
+      dbLocal[idxLocal] = { ...dbLocal[idxLocal], ...jornadaConUrls };
+      localStorage.setItem("ayax_jornadas_db", JSON.stringify(dbLocal));
     }
-    const payloadNeon = prepararPayloadLigeroParaNeon(jornadaConDrive);
-    const resp = await fetch("/api/jornadas", {
+
+    const payloadLigero = prepararPayloadLigeroParaNeon(jornadaConUrls);
+    const res = await fetch("/api/jornadas", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payloadNeon)
+      body: JSON.stringify(payloadLigero)
     });
-    if (!resp.ok) {
-      const errTxt = await resp.text();
-      console.warn("No se pudo guardar en Neon:", errTxt);
-      return false;
-    }
-    desmarcarJornadaPendienteSync(jornadaConDrive.id);
-    return true;
+    if (!res.ok) throw new Error("Error HTTP al guardar en /api/jornadas");
+    desmarcarJornadaPendienteSync(jornadaId);
   } catch (err) {
-    console.warn("Sin conexión o error de red al guardar en Drive/Neon:", err);
-    return false;
+    console.warn("No se pudo sincronizar jornada con la nube, queda pendiente:", err);
   }
 }
+
 async function subirJornadasPendientes() {
   if (!navigator.onLine) return;
   const pendientesIds = obtenerPendientesSyncIds();
   if (!pendientesIds.length) return;
-  const dbJornadas = JSON.parse(localStorage.getItem("ayax_jornadas_db") || "[]");
-  for (const id of pendientesIds) {
-    const jornadaLocal = dbJornadas.find((j) => String(j.id) === String(id));
-    if (!jornadaLocal) {
-      desmarcarJornadaPendienteSync(id);
+  const dbLocal = JSON.parse(localStorage.getItem("ayax_jornadas_db") || "[]");
+
+  for (const idPendiente of pendientesIds) {
+    const jornada = dbLocal.find((j) => String(j.id) === String(idPendiente));
+    if (!jornada) {
+      desmarcarJornadaPendienteSync(idPendiente);
       continue;
     }
-    await guardarJornadaEnNube(jornadaLocal);
-  }
-}
-async function sincronizarJornadasDesdeNube(renderCallback) {
-  if (!navigator.onLine) {
-    if (typeof renderCallback === "function") renderCallback();
-    return;
-  }
-  try {
-    await subirJornadasPendientes();
-    const resp = await fetch("/api/jornadas", { cache: "no-store" });
-    if (!resp.ok) {
-      if (typeof renderCallback === "function") renderCallback();
-      return;
-    }
-    const rows = await resp.json();
-    if (Array.isArray(rows)) {
-      const jornadasNube = rows.map(normalizarJornadaDesdeDB);
-      const localesActuales = JSON.parse(localStorage.getItem("ayax_jornadas_db") || "[]");
-      const pendientesSet = new Set(obtenerPendientesSyncIds());
-      const mapaCombinado = new Map();
-      jornadasNube.forEach((jn) => {
-        mapaCombinado.set(String(jn.id), jn);
+    try {
+      const jornadaConUrls = await resolverFotosJornadaParaDrive(jornada);
+      const idxLocal = dbLocal.findIndex((item) => String(item.id) === String(idPendiente));
+      if (idxLocal !== -1) {
+        dbLocal[idxLocal] = { ...dbLocal[idxLocal], ...jornadaConUrls };
+        localStorage.setItem("ayax_jornadas_db", JSON.stringify(dbLocal));
+      }
+      const payloadLigero = prepararPayloadLigeroParaNeon(jornadaConUrls);
+      const res = await fetch("/api/jornadas", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payloadLigero)
       });
-      localesActuales.forEach((jl) => {
-        if (pendientesSet.has(String(jl.id))) {
-          mapaCombinado.set(String(jl.id), jl);
-        }
-      });
-      localStorage.setItem("ayax_jornadas_db", JSON.stringify(Array.from(mapaCombinado.values())));
+      if (res.ok) {
+        desmarcarJornadaPendienteSync(idPendiente);
+      }
+    } catch (err) {
+      console.warn("Reintento pendiente fallido para jornada:", idPendiente, err);
     }
-  } catch (err) {
-    console.warn("No se pudo sincronizar desde Neon:", err);
-  } finally {
-    if (typeof renderCallback === "function") renderCallback();
   }
-}
-async function sincronizarJornadasConNube(renderCallback) {
-  await sincronizarJornadasDesdeNube(renderCallback);
 }
 
+async function sincronizarJornadasDesdeNube(callbackDespues) {
+  if (navigator.onLine) {
+    await subirJornadasPendientes();
+    try {
+      const res = await fetch("/api/jornadas");
+      if (res.ok) {
+        const remotas = await res.json();
+        const dbLocal = JSON.parse(localStorage.getItem("ayax_jornadas_db") || "[]");
+        const pendientesIds = new Set(obtenerPendientesSyncIds());
+        const mapaLocalPorId = new Map(dbLocal.map((j) => [String(j.id), j]));
+        const idsRemotos = new Set();
+
+        const remotasMapeadas = (Array.isArray(remotas) ? remotas : []).map((r) => {
+          const idStr = String(r.id);
+          idsRemotos.add(idStr);
+          const localPrev = mapaLocalPorId.get(idStr);
+          let calculoObj = r.calculo || null;
+          if (typeof calculoObj === "string") {
+            try { calculoObj = JSON.parse(calculoObj); } catch { calculoObj = null; }
+          }
+          let novArr = r.fotos_novedades || r.fotosNovedades || [];
+          if (typeof novArr === "string") {
+            try { novArr = JSON.parse(novArr); } catch { novArr = []; }
+          }
+          const fotoInicioRemota = r.foto_inicio || r.fotoInicio || null;
+          const fotoFinRemota = r.foto_fin || r.fotoFin || null;
+
+          return {
+            id: idStr,
+            empleadoId: String(r.empleado_id || r.empleadoId || ""),
+            empleadoNombre: r.empleado_nombre || r.empleadoNombre || "",
+            salario: Number(r.salario) > 0 ? Number(r.salario) : SALARIO_BASE_DEFAULT,
+            fecha: String(r.fecha || "").slice(0, 10),
+            mesClave: r.mes_clave || r.mesClave || obtenerClaveMes(String(r.fecha || "")),
+            cliente: r.cliente || "",
+            direccion: r.direccion || "",
+            horaInicio: r.hora_inicio || r.horaInicio || "",
+            fotoInicio: fotoInicioRemota || (localPrev && esUrlImagenValida(localPrev.fotoInicio) ? localPrev.fotoInicio : null),
+            estado: r.estado || "abierta",
+            horaFin: r.hora_fin || r.horaFin || null,
+            fotoFin: fotoFinRemota || (localPrev && esUrlImagenValida(localPrev.fotoFin) ? localPrev.fotoFin : null),
+            almuerzoMin: Number(r.almuerzo_min ?? r.almuerzoMin ?? 0),
+            observaciones: r.observaciones || "",
+            fotosNovedades: Array.isArray(novArr) && novArr.length ? novArr : (localPrev?.fotosNovedades || []),
+            calculo: calculoObj
+          };
+        });
+
+        const soloLocalesPendientes = dbLocal.filter(
+          (j) => !idsRemotos.has(String(j.id)) && pendientesIds.has(String(j.id))
+        );
+
+        const combinadas = [...remotasMapeadas, ...soloLocalesPendientes];
+        localStorage.setItem("ayax_jornadas_db", JSON.stringify(combinadas));
+      }
+    } catch (err) {
+      console.warn("Error consultando /api/jornadas, usando caché local:", err);
+    }
+  }
+  if (typeof callbackDespues === "function") {
+    callbackDespues();
+  }
+}
+
+async function sincronizarJornadasConNube() {
+  await sincronizarJornadasDesdeNube(() => {
+    renderVistaJornada();
+    renderListaDiasRegistrados();
+    renderCarpetasHistorial();
+    renderReporteContabilidad();
+  });
+}
+
+function purgeSyncedTasks() {
+  let savedTasks = JSON.parse(localStorage.getItem("ayax_tasks_db") || "[]");
+  const now = new Date();
+  const currentMonth = now.getMonth();
+  const currentYear = now.getFullYear();
+  const initialLength = savedTasks.length;
+
+  savedTasks = savedTasks.filter((task) => {
+    if (task.estado === "finalizada") {
+      const taskDate = new Date(task.fechaFinalizacion || task.fechaCreacion || Date.now());
+      return !(taskDate.getMonth() !== currentMonth || taskDate.getFullYear() !== currentYear);
+    }
+    return true;
+  });
+
+  if (savedTasks.length < initialLength) {
+    localStorage.setItem("ayax_tasks_db", JSON.stringify(savedTasks));
+  }
+}
 
 
 
