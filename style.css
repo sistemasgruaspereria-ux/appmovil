@@ -76,7 +76,7 @@ body {
     line-height: 1.4;
 }
 
-.form-group input,
+.form-group input:not([type="checkbox"]):not([type="radio"]),
 .form-control,
 textarea,
 select {
@@ -98,7 +98,7 @@ textarea {
     resize: vertical;
 }
 
-.form-group input:focus,
+.form-group input:not([type="checkbox"]):not([type="radio"]):focus,
 .form-control:focus,
 textarea:focus,
 select:focus {
@@ -186,6 +186,7 @@ select:focus {
     display: flex;
     background-color: #DDC9B8;
     overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
 }
 
 .tab-btn {
@@ -311,6 +312,13 @@ select:focus {
     line-height: 1.6;
     margin-top: 8px;
     margin-bottom: 14px;
+}
+
+#capacitaciones-root img,
+#capacitaciones-root video {
+    max-width: 100%;
+    height: auto;
+    border-radius: 8px;
 }
 
 #capacitaciones-root .opciones-pregunta {
