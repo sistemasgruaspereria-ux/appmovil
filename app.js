@@ -1348,17 +1348,32 @@ async function abrirCapacitacion(capacitacionId, destinatarioId) {
         if (!envio.ok) {
           throw new Error(resultado.error || "No se pudo enviar la evaluación.");
         }
+
+        // Quitar de inmediato la capacitación resuelta de la caché local
+        cacheCapacitacionesLista = (cacheCapacitacionesLista || []).filter(
+          (c) => String(c.id) !== String(capacitacionId)
+        );
+
         const porcentaje = Number(resultado.resultado?.porcentaje ?? 0);
         root.innerHTML = `
           <div class="card">
             <h2>✅ Evaluación enviada</h2>
             <h3>Resultado: ${porcentaje.toFixed(1)}%</h3>
-            <p>Esta capacitación quedó marcada como resuelta y ya no aparecerá en tus pendientes.</p>
+            <p>Esta capacitación ya quedó registrada como resuelta y retirada de tus pendientes.</p>
+            <p class="muted" style="font-size:0.82rem;">Actualizando tu panel...</p>
             <button type="button" class="btn-primary" onclick="cargarModuloCapacitaciones()">
-              Ver solo pendientes
+              Ir a pendientes ahora
             </button>
           </div>
         `;
+
+        // Refrescar automáticamente el panel de pendientes tras 4 segundos
+        setTimeout(() => {
+          const formEvaluacionActivo = document.getElementById("formulario-evaluacion");
+          if (!formEvaluacionActivo && document.getElementById("capacitaciones-root")) {
+            cargarModuloCapacitaciones();
+          }
+        }, 4000);
       } catch (error) {
         alert(error.message);
         boton.disabled = false;
@@ -4905,6 +4920,5 @@ function purgeSyncedTasks() {
     localStorage.setItem("ayax_tasks_db", JSON.stringify(savedTasks));
   }
 }
-
 
 
