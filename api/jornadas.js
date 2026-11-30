@@ -20,6 +20,7 @@ export default async function handler(req, res) {
         params.push(String(empleadoId));
         query += ` AND empleado_id = $${params.length}`;
       }
+
       if (estado) {
         params.push(String(estado));
         query += ` AND estado = $${params.length}`;
