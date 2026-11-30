@@ -50,7 +50,7 @@
                     <span>Usuario</span> ▾
                 </button>
                 <div id="userDropdownMenu" class="dropdown-menu hidden">
-                    <button type="button" id="btn-logout" class="dropdown-item-danger" onclick="logoutUser()">
+                    <button type="button" id="btn-logout" class="dropdown-item-danger">
                         Cerrar Sesión
                     </button>
                 </div>
@@ -184,7 +184,8 @@
                 <div id="subvista-admin-body"></div>
             </div>
         </section>
-                <!-- VISTA 1: PENDIENTES DE SERVICIOS -->
+
+        <!-- VISTA 1: PENDIENTES DE SERVICIOS -->
         <section id="secPendientes" class="tab-content active">
             <div class="cards-list" id="listPendientes"></div>
         </section>
@@ -322,7 +323,8 @@
                 <button type="button" class="btn-primary" onclick="descargarReportePDF()" style="background-color: #040B5D;">Descargar Reporte PDF</button>
             </div>
         </section>
-                <!-- VISTA EXCLUSIVA CONTABILIDAD (NÓMINA, JORNADAS Y AUDITORÍA) -->
+
+        <!-- VISTA EXCLUSIVA CONTABILIDAD (NÓMINA, JORNADAS Y AUDITORÍA) -->
         <section id="secContabilidad" class="tab-content hidden">
             <div class="card">
                 <h2>Módulo de Contabilidad, Nómina y Jornadas</h2>
@@ -449,13 +451,13 @@
 
     <script src="app.js"></script>
     <script>
-      if ('serviceWorker' in navigator && (window.location.protocol === 'http:' || window.location.protocol === 'https:')) {
-        window.addEventListener('load', () => {
-          navigator.serviceWorker.register('sw.js').catch(err => {
-            console.error("Error registrando SW:", err);
-          });
-        });
-      }
+        if ('serviceWorker' in navigator && (window.location.protocol === 'http:' || window.location.protocol === 'https:')) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('sw.js').catch(err => {
+                    console.error("Error registrando SW:", err);
+                });
+            });
+        }
     </script>
 </body>
 </html>
