@@ -1,4 +1,3 @@
-
 import { Pool } from "pg";
 
 const pool = new Pool({
@@ -24,21 +23,17 @@ export default async function handler(req, res) {
            WHERE id = $1 AND estado <> 'eliminada'`,
           [id]
         );
-
         if (!cap.rows.length) {
           return res.status(404).json({
             error: "Capacitación no encontrada",
           });
         }
-
         const capacitacion = cap.rows[0];
-
         const archivos = await pool.query(
           `SELECT * FROM capacitacion_archivos
            WHERE capacitacion_id = $1`,
           [id]
         );
-
         const preguntas = await pool.query(
           `SELECT p.id, p.pregunta, p.orden,
              COALESCE(
@@ -60,14 +55,12 @@ export default async function handler(req, res) {
            ORDER BY p.orden`,
           [id]
         );
-
         const destinatarios = await pool.query(
           `SELECT * FROM capacitacion_destinatarios
            WHERE capacitacion_id = $1
            ORDER BY empleado_nombre`,
           [id]
         );
-
         return res.status(200).json({
           capacitacion,
           archivos: archivos.rows,
@@ -89,7 +82,6 @@ export default async function handler(req, res) {
            ORDER BY c.fecha_evaluacion ASC`,
           [String(empleadoId)]
         );
-
         return res.status(200).json(result.rows);
       }
 
@@ -104,7 +96,6 @@ export default async function handler(req, res) {
           ON d.capacitacion_id = c.id
         WHERE c.estado = 'activa'
       `;
-
       const params = [];
 
       if (estado === "finalizadas") {
@@ -120,7 +111,6 @@ export default async function handler(req, res) {
       }
 
       const result = await pool.query(sql, params);
-
       return res.status(200).json(result.rows);
     }
 
@@ -143,13 +133,11 @@ export default async function handler(req, res) {
             error: "Faltan datos obligatorios de la capacitación",
           });
         }
-
         if (!destinatarios.length) {
           return res.status(400).json({
             error: "Debes asignar al menos un empleado",
           });
         }
-
         if (!preguntas.length) {
           return res.status(400).json({
             error: "Debes crear al menos una pregunta",
@@ -157,10 +145,8 @@ export default async function handler(req, res) {
         }
 
         const client = await pool.connect();
-
         try {
           await client.query("BEGIN");
-
           const nueva = await client.query(
             `INSERT INTO capacitaciones
               (titulo, descripcion, contenido, audiencia,
@@ -176,7 +162,6 @@ export default async function handler(req, res) {
               c.creadoPor || "",
             ]
           );
-
           const cap = nueva.rows[0];
 
           for (const d of destinatarios) {
@@ -201,7 +186,6 @@ export default async function handler(req, res) {
             if (!a.url || !["imagen", "video"].includes(a.tipo)) {
               throw new Error("Archivo multimedia no válido");
             }
-
             await client.query(
               `INSERT INTO capacitacion_archivos
                 (capacitacion_id, tipo, url, nombre)
@@ -212,9 +196,11 @@ export default async function handler(req, res) {
 
           for (let i = 0; i < preguntas.length; i++) {
             const p = preguntas[i];
-
-            if (!p.pregunta || !Array.isArray(p.opciones) ||
-                p.opciones.length < 2) {
+            if (
+              !p.pregunta ||
+              !Array.isArray(p.opciones) ||
+              p.opciones.length < 2
+            ) {
               throw new Error("Cada pregunta necesita al menos dos opciones");
             }
 
@@ -228,11 +214,9 @@ export default async function handler(req, res) {
 
             for (let j = 0; j < p.opciones.length; j++) {
               const o = p.opciones[j];
-
               if (!o.opcion || !Number.isFinite(Number(o.puntaje))) {
                 throw new Error("Hay una opción o puntaje no válido");
               }
-
               await client.query(
                 `INSERT INTO capacitacion_opciones
                   (pregunta_id, opcion, puntaje, orden)
@@ -248,7 +232,6 @@ export default async function handler(req, res) {
           }
 
           await client.query("COMMIT");
-
           return res.status(201).json({
             ok: true,
             capacitacion: cap,
@@ -264,7 +247,6 @@ export default async function handler(req, res) {
       // ENVIAR EVALUACIÓN
       if (body.accion === "responder") {
         const { destinatarioId, respuestas } = body;
-
         if (!destinatarioId || !Array.isArray(respuestas)) {
           return res.status(400).json({
             error: "Faltan los datos de la evaluación",
@@ -272,10 +254,8 @@ export default async function handler(req, res) {
         }
 
         const client = await pool.connect();
-
         try {
           await client.query("BEGIN");
-
           const destino = await client.query(
             `SELECT * FROM capacitacion_destinatarios
              WHERE id = $1 FOR UPDATE`,
@@ -297,7 +277,6 @@ export default async function handler(req, res) {
           }
 
           const capId = destino.rows[0].capacitacion_id;
-
           const preguntas = await client.query(
             `SELECT p.id,
                MAX(o.puntaje) AS maximo
@@ -315,12 +294,11 @@ export default async function handler(req, res) {
 
           let puntos = 0;
           let maximos = 0;
-
           const detalles = [];
 
           for (const p of preguntas.rows) {
             const respuesta = respuestas.find(
-              (r) => r.preguntaId === p.id
+              (r) => String(r.preguntaId) === String(p.id)
             );
 
             if (!respuesta) {
@@ -343,10 +321,8 @@ export default async function handler(req, res) {
             }
 
             const puntaje = Number(opcion.rows[0].puntaje);
-
             puntos += puntaje;
             maximos += Number(p.maximo);
-
             detalles.push({
               preguntaId: p.id,
               opcionId: opcion.rows[0].id,
@@ -354,10 +330,7 @@ export default async function handler(req, res) {
             });
           }
 
-          const porcentaje = maximos > 0
-            ? (puntos / maximos) * 100
-            : 0;
-
+          const porcentaje = maximos > 0 ? (puntos / maximos) * 100 : 0;
           const resultado = await client.query(
             `INSERT INTO capacitacion_respuestas
               (destinatario_id, puntos_obtenidos,
@@ -391,7 +364,6 @@ export default async function handler(req, res) {
           );
 
           await client.query("COMMIT");
-
           return res.status(201).json({
             ok: true,
             resultado: resultado.rows[0],
@@ -462,7 +434,6 @@ export default async function handler(req, res) {
     // ELIMINAR CAPACITACIÓN (BAJA LÓGICA)
     if (req.method === "DELETE") {
       const id = req.query?.id || req.body?.id;
-
       if (!id) {
         return res.status(400).json({
           error: "Falta el ID de la capacitación",
@@ -486,10 +457,8 @@ export default async function handler(req, res) {
     return res.status(405).json({
       error: "Método no permitido",
     });
-
   } catch (error) {
     console.error("Error en /api/capacitaciones:", error);
-
     return res.status(500).json({
       error: "Error interno del servidor",
       detail: error.message,
