@@ -1,7 +1,7 @@
 // ==========================================
 // SERVICE WORKER — PORTAL DE OPERARIOS (AYAX - GRÚAS PEREIRA)
 // ==========================================
-const CACHE_NAME = 'ayax-gruas-cache-v41'; // <-- Cambia este número cada vez que actualices la app
+const CACHE_NAME = 'ayax-gruas-cache-v43';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
@@ -23,7 +23,7 @@ self.addEventListener('install', (event) => {
   self.skipWaiting();
 });
 
-// Activación: elimina cachés antiguas que no coincidan con CACHE_NAME
+// Activación: elimina cachés antiguas
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys().then((cacheNames) => {
@@ -37,11 +37,11 @@ self.addEventListener('activate', (event) => {
   self.clients.claim();
 });
 
-// Interceptación de peticiones: Network First para archivos estáticos, sin caché en /api/
+// Interceptación de peticiones: Network First para estáticos, omitir /api/
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
-
   const url = new URL(event.request.url);
+
   if (url.pathname.startsWith('/api/')) {
     return;
   }
@@ -64,5 +64,4 @@ self.addEventListener('fetch', (event) => {
       .catch(() => caches.match(event.request))
   );
 });
-
 
