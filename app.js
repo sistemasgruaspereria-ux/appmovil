@@ -22,10 +22,8 @@ const FESTIVOS_COLOMBIA = new Set([
   "2029-07-09", "2029-07-20", "2029-08-07", "2029-08-20", "2029-10-15",
   "2029-11-05", "2029-11-12", "2029-12-08", "2029-12-25"
 ]);
-
 // URL de Google Apps Script para subir evidencias fotográficas a Google Drive
 const GOOGLE_DRIVE_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbxB3dWKSBCKLzWoS9se7b3ay4DVJhtIN7ZxtogGD5L34SqXuEculHUOayDcDBY2SGY_/exec";
-
 // Usuarios y roles base
 let defaultUsers = [
   {
@@ -317,7 +315,6 @@ let defaultUsers = [
     salary: 1750905
   }
 ];
-
 let defaultOperadores = [
   "Cristian Camilo Rodas Grajales", "Daniel Antonio Rodas Jaramillo", "Diógenes Marín Franco",
   "Duban Alberto Rodriguez Castañeda", "Edixon Giovanni Alvarado Villada", "Giovanni Antonio Ocampo Cano",
@@ -329,7 +326,6 @@ let defaultOperadores = [
   "Uriel González Ocampo", "Víctor Fernando Ocampo Amaya", "Wilfer Alberto Sepulveda Restrepo",
   "Willer Alexis Quintero Hurtado", "Wilmar Diovany Muñoz Giraldo", "Yeison Alberson Morales Uribe"
 ];
-
 let defaultAparejadores = [
   "Andrés Camilo Montes Alzate", "Andrés Felipe Gonzalez Ruiz", "Andrés Felipe Ospina Zapata",
   "Arley Cano Vergara", "Brandon Estiven Tapasco Piñeros", "Didier Roberto Orejuela Henao",
@@ -337,7 +333,6 @@ let defaultAparejadores = [
   "Jhonathan Arredondo Ossa", "Jonathan Steven Trujillo Taborda", "Juan Daniel Gómez Morales",
   "Juan José Arango Gallego", "Luis Fernando Tangarife Moncada"
 ];
-
 let defaultVehiculos = [
   { categoria: "Grúa", etiqueta: "#29 TADANO 70 TON", modelo: "TADANO/TADANO 70 TON", combustible: "Eléctrico" },
   { categoria: "Alquiladas", etiqueta: "ALQUILADAS #45", modelo: "Foton/4612 Aumark", combustible: "Gasolina" },
@@ -384,7 +379,6 @@ let defaultVehiculos = [
   { categoria: "Tractocamión", etiqueta: "TRACTOCAMIÓN # 8", modelo: "Foton/4612 Aumark", combustible: "Gasolina" },
   { categoria: "Tractocamión", etiqueta: "TRACTOCAMIÓN #9", modelo: "Foton/Tractocamión AUMAN EST 6x4", combustible: "Diésel" }
 ];
-
 // Variables globales de estado
 let totalDaysCreated = 0;
 let currentActiveTaskId = null;
@@ -397,7 +391,6 @@ let ultimoReporteFilasConta = [];
 let ultimoReporteTipoConta = "horarios";
 let ultimaJornadaAbiertaId = null;
 let tabRedesActiva = "pendientes";
-
 // ==========================================
 // SUBIDA DIRECTA DE FOTOS A GOOGLE DRIVE
 // ==========================================
@@ -408,22 +401,22 @@ function esUrlImagenValida(valor) {
          v.startsWith("http://") ||
          v.startsWith("https://");
 }
-
+function esUrlRemotaDrive(valor) {
+  if (!valor || typeof valor !== "string") return false;
+  const v = valor.trim();
+  return v.startsWith("http://") || v.startsWith("https://");
+}
 function extraerDriveFileId(url) {
   if (!url || typeof url !== "string") return "";
   const limpio = url.trim();
   const matchFileD = limpio.match(/\/file\/d\/([a-zA-Z0-9_-]+)/);
   if (matchFileD && matchFileD[1]) return matchFileD[1];
-
   const matchIdParam = limpio.match(/[?&]id=([a-zA-Z0-9_-]+)/);
   if (matchIdParam && matchIdParam[1]) return matchIdParam[1];
-
   const matchLh3 = limpio.match(/googleusercontent\.com\/d\/([a-zA-Z0-9_-]+)/);
   if (matchLh3 && matchLh3[1]) return matchLh3[1];
-
   return "";
 }
-
 function obtenerUrlPreviewDrive(url) {
   const driveId = extraerDriveFileId(url);
   if (driveId) {
@@ -431,19 +424,16 @@ function obtenerUrlPreviewDrive(url) {
   }
   return "";
 }
-
 function normalizarUrlMedia(url) {
   if (!url || typeof url !== "string") return "";
   const limpio = url.trim();
   if (limpio.startsWith("data:")) return limpio;
-
   const driveId = extraerDriveFileId(limpio);
   if (driveId) {
     return `https://lh3.googleusercontent.com/d/${driveId}`;
   }
   return limpio;
 }
-
 // ==========================================
 // SUBIDA DE IMAGENES Y VIDEOS A GOOGLE DRIVE
 // ==========================================
@@ -452,16 +442,17 @@ async function subirArchivoADrive(archivoBase64, nombreArchivo, mimeTypeOpcional
     return null;
   }
   if (archivoBase64.startsWith("http://") || archivoBase64.startsWith("https://")) {
-    return archivoBase64;
+    return normalizarUrlMedia(archivoBase64);
   }
   if (!navigator.onLine) {
-    console.warn("No hay conexión para subir el archivo.");
+    console.warn("No hay conexión para subir el archivo a Google Drive.");
     return null;
   }
   const coincidencia = archivoBase64.match(/^data:([^;,]+);base64,/);
-  const mimeType = coincidencia?.[1] || mimeTypeOpcional || "";
+  const mimeType = coincidencia?.[1] || mimeTypeOpcional || "image/jpeg";
   const tiposPermitidos = [
     "image/jpeg",
+    "image/jpg",
     "image/png",
     "image/webp",
     "image/gif",
@@ -469,7 +460,7 @@ async function subirArchivoADrive(archivoBase64, nombreArchivo, mimeTypeOpcional
     "video/webm",
     "video/quicktime"
   ];
-  if (!tiposPermitidos.includes(mimeType)) {
+  if (!tiposPermitidos.includes(mimeType.toLowerCase())) {
     console.warn("Tipo de archivo no permitido:", mimeType);
     return null;
   }
@@ -485,36 +476,50 @@ async function subirArchivoADrive(archivoBase64, nombreArchivo, mimeTypeOpcional
       },
       body: JSON.stringify({
         base64: archivoBase64,
-        fileName: nombreArchivo || `Archivo_Ayax_${Date.now()}`,
+        fileName: nombreArchivo || `Archivo_Ayax_${Date.now()}.jpg`,
         mimeType: mimeType
       })
     });
-    const data = await respuesta.json();
-    if (data && data.status === "success" && data.url) {
-      return normalizarUrlMedia(data.url);
+    if (!respuesta.ok) {
+      console.warn("Error HTTP al subir a Google Drive:", respuesta.status);
+      return null;
     }
-    console.warn("Error de respuesta de Google Drive:", data);
+    const textoResp = await respuesta.text();
+    let data = null;
+    try {
+      data = JSON.parse(textoResp);
+    } catch {
+      console.warn("Respuesta no JSON de Google Drive:", textoResp);
+      return null;
+    }
+    const urlDetectada =
+      data?.url ||
+      data?.fileUrl ||
+      data?.link ||
+      data?.data?.url ||
+      (data?.id ? `https://drive.google.com/file/d/${data.id}/view` : "");
+    if ((data?.status === "success" || data?.ok === true || urlDetectada) && urlDetectada) {
+      return normalizarUrlMedia(urlDetectada);
+    }
+    console.warn("Respuesta sin URL válida de Google Drive:", data);
     return null;
   } catch (error) {
     console.error("Error al subir archivo a Google Drive:", error);
     return null;
   }
 }
-
 // Mantener compatibilidad con las jornadas actuales
 async function subirImagenADrive(imagenBase64, nombreArchivo) {
   if (typeof imagenBase64 !== "string" || !imagenBase64.startsWith("data:image/")) {
     return null;
   }
-  return await subirArchivoADrive(imagenBase64, nombreArchivo);
+  return await subirArchivoADrive(imagenBase64, nombreArchivo, "image/jpeg");
 }
-
 async function resolverFotosJornadaParaDrive(jornada) {
   const copia = { ...jornada };
   const slugEmpleado = String(copia.empleadoNombre || copia.empleadoId || "Operario")
     .replace(/[^a-zA-Z0-9_-]/g, "_");
   const fechaTag = copia.fecha || obtenerFechaLocalYYYYMMDD();
-
   if (copia.fotoInicio && copia.fotoInicio.startsWith("data:image")) {
     const urlInicio = await subirImagenADrive(
       copia.fotoInicio,
@@ -522,7 +527,6 @@ async function resolverFotosJornadaParaDrive(jornada) {
     );
     if (urlInicio) copia.fotoInicio = urlInicio;
   }
-
   if (copia.fotoFin && copia.fotoFin.startsWith("data:image")) {
     const urlFin = await subirImagenADrive(
       copia.fotoFin,
@@ -530,7 +534,6 @@ async function resolverFotosJornadaParaDrive(jornada) {
     );
     if (urlFin) copia.fotoFin = urlFin;
   }
-
   if (Array.isArray(copia.fotosNovedades) && copia.fotosNovedades.length > 0) {
     const nuevasNov = [];
     for (let i = 0; i < copia.fotosNovedades.length; i++) {
@@ -547,23 +550,22 @@ async function resolverFotosJornadaParaDrive(jornada) {
     }
     copia.fotosNovedades = nuevasNov;
   }
-
   return copia;
 }
-
 function prepararPayloadLigeroParaNeon(jornada) {
   const fotoInicioNeon =
-    jornada.fotoInicio && (jornada.fotoInicio.startsWith("http://") || jornada.fotoInicio.startsWith("https://"))
-      ? jornada.fotoInicio
+    jornada.fotoInicio && esUrlRemotaDrive(jornada.fotoInicio)
+      ? normalizarUrlMedia(jornada.fotoInicio)
       : null;
   const fotoFinNeon =
-    jornada.fotoFin && (jornada.fotoFin.startsWith("http://") || jornada.fotoFin.startsWith("https://"))
-      ? jornada.fotoFin
+    jornada.fotoFin && esUrlRemotaDrive(jornada.fotoFin)
+      ? normalizarUrlMedia(jornada.fotoFin)
       : null;
   const novedadesNeon = Array.isArray(jornada.fotosNovedades)
-    ? jornada.fotosNovedades.filter((f) => typeof f === "string" && (f.startsWith("http://") || f.startsWith("https://")))
+    ? jornada.fotosNovedades
+        .filter((f) => typeof f === "string" && esUrlRemotaDrive(f))
+        .map(normalizarUrlMedia)
     : [];
-
   return {
     ...jornada,
     fotoInicio: fotoInicioNeon,
@@ -571,7 +573,6 @@ function prepararPayloadLigeroParaNeon(jornada) {
     fotosNovedades: novedadesNeon
   };
 }
-
 // ==========================================
 // PERSISTENCIA Y CATÁLOGOS
 // ==========================================
@@ -589,11 +590,9 @@ function getDBUsers() {
   localStorage.setItem("ayax_users_db", JSON.stringify(usuariosActualizados));
   return usuariosActualizados;
 }
-
 function saveDBUsers(users) {
   localStorage.setItem("ayax_users_db", JSON.stringify(users));
 }
-
 function getDBOperadores() {
   const local = JSON.parse(localStorage.getItem("ayax_operadores_db"));
   if (!local || !local.length) {
@@ -602,7 +601,6 @@ function getDBOperadores() {
   }
   return local;
 }
-
 function getDBAparejadores() {
   const local = JSON.parse(localStorage.getItem("ayax_aparejadores_db"));
   if (!local || !local.length) {
@@ -611,7 +609,6 @@ function getDBAparejadores() {
   }
   return local;
 }
-
 function getDBVehiculos() {
   const local = JSON.parse(localStorage.getItem("ayax_vehiculos_db"));
   if (!local || !local.length) {
@@ -620,29 +617,24 @@ function getDBVehiculos() {
   }
   return local;
 }
-
 function getNextConsecutivoGP() {
   const seq = parseInt(localStorage.getItem("ayax_consecutivo_gp") || "1", 10);
   const code = "GP " + String(seq).padStart(4, "0");
   return { code, seq };
 }
-
 function incrementConsecutivoGP() {
   const seq = parseInt(localStorage.getItem("ayax_consecutivo_gp") || "1", 10);
   localStorage.setItem("ayax_consecutivo_gp", String(seq + 1));
 }
-
 // ==========================================
 // CONTROL DE CONECTIVIDAD Y COLA OFFLINE
 // ==========================================
 window.addEventListener("online", () => {
   sincronizarJornadasConNube();
 });
-
 window.addEventListener("offline", () => {
   console.warn("Sin conexión a internet: los registros se guardan localmente.");
 });
-
 function obtenerPendientesSyncIds() {
   try {
     const raw = JSON.parse(localStorage.getItem("ayax_pending_jornadas_ids") || "[]");
@@ -651,12 +643,10 @@ function obtenerPendientesSyncIds() {
     return [];
   }
 }
-
 function guardarPendientesSyncIds(ids) {
   const unicos = Array.from(new Set((ids || []).map(String)));
   localStorage.setItem("ayax_pending_jornadas_ids", JSON.stringify(unicos));
 }
-
 function marcarJornadaPendienteSync(id) {
   if (!id) return;
   const ids = obtenerPendientesSyncIds();
@@ -665,13 +655,11 @@ function marcarJornadaPendienteSync(id) {
     guardarPendientesSyncIds(ids);
   }
 }
-
 function desmarcarJornadaPendienteSync(id) {
   if (!id) return;
   const ids = obtenerPendientesSyncIds().filter((item) => String(item) !== String(id));
   guardarPendientesSyncIds(ids);
 }
-
 // ==========================================
 // AUTENTICACIÓN, SESIÓN Y CONTROL POR ROL
 // ==========================================
@@ -682,12 +670,10 @@ function normalizarTexto(valor) {
     .toLowerCase()
     .trim();
 }
-
 function esUsuarioOperarioHoras(usuario) {
   if (!usuario) return false;
   return normalizarTexto(usuario.role) === "operario_horas";
 }
-
 function loginUser(phone, pin) {
   const cleanPhone = String(phone || "").trim();
   const cleanPin = String(pin || "").trim();
@@ -708,7 +694,6 @@ function loginUser(phone, pin) {
   configurarVistaPorRol(operador);
   return operador;
 }
-
 function logoutUser() {
   localStorage.removeItem("usuario_activo");
   localStorage.removeItem("token_sesion");
@@ -731,7 +716,6 @@ function logoutUser() {
   if (appContainer) appContainer.classList.add("hidden");
   if (loginScreen) loginScreen.classList.remove("hidden");
 }
-
 function setVisibilidadTab(tabKey, visible) {
   const cap = tabKey.charAt(0).toUpperCase() + tabKey.slice(1);
   const btn = document.getElementById(`btnTab${cap}`);
@@ -745,7 +729,6 @@ function setVisibilidadTab(tabKey, visible) {
     sec.classList.remove("active");
   }
 }
-
 function configurarVistaPorRol(usuario) {
   if (!usuario) return;
   const rol = normalizarTexto(usuario.role);
@@ -755,13 +738,11 @@ function configurarVistaPorRol(usuario) {
   const esConta = rol === "contabilidad";
   const esCapacitaciones = rol === "capacitaciones";
   const esAdmin = rol === "admin" || rol === "administrador";
-
   const navTabs = document.getElementById("mainNavTabs");
   if (navTabs) {
     navTabs.classList.toggle("hidden", esProyectos);
     navTabs.style.display = esProyectos ? "none" : "";
   }
-
   setVisibilidadTab("proyectos", esProyectos || esAdmin);
   setVisibilidadTab("admin", esAdmin);
   setVisibilidadTab("horas", esHoras || esAdmin);
@@ -777,7 +758,6 @@ function configurarVistaPorRol(usuario) {
   );
   setVisibilidadTab("contabilidad", esConta || esAdmin);
   setVisibilidadTab("capacitaciones", true);
-
   if (esCapacitaciones) return switchTab("capacitaciones");
   if (esProyectos) return switchTab("proyectos");
   if (esAdmin) return switchTab("admin");
@@ -790,7 +770,6 @@ function configurarVistaPorRol(usuario) {
   }
   switchTab("pendientes");
 }
-
 // ==========================================
 // INICIALIZACIÓN DE LA APLICACIÓN
 // ==========================================
@@ -804,7 +783,6 @@ window.addEventListener("DOMContentLoaded", () => {
   if (navigator.onLine) {
     subirJornadasPendientes();
   }
-
   const formLogin = document.getElementById("loginForm") || document.getElementById("formLogin");
   if (formLogin) {
     formLogin.addEventListener("submit", (e) => {
@@ -814,7 +792,6 @@ window.addEventListener("DOMContentLoaded", () => {
       loginUser(phoneVal, pinVal);
     });
   }
-
   const btnLogout = document.getElementById("btn-logout");
   if (btnLogout) {
     btnLogout.addEventListener("click", (e) => {
@@ -823,7 +800,6 @@ window.addEventListener("DOMContentLoaded", () => {
       logoutUser();
     });
   }
-
   window.addEventListener("click", (e) => {
     const dropdown = document.getElementById("userDropdownMenu");
     const badge = document.getElementById("userBadge");
@@ -831,20 +807,16 @@ window.addEventListener("DOMContentLoaded", () => {
       dropdown.classList.add("hidden");
     }
   });
-
   const today = new Date();
   const hoyStr = obtenerFechaLocalYYYYMMDD(today);
   const firstDay = obtenerFechaLocalYYYYMMDD(new Date(today.getFullYear(), today.getMonth(), 1));
   const lastDay = obtenerFechaLocalYYYYMMDD(new Date(today.getFullYear(), today.getMonth() + 1, 0));
-
   if (document.getElementById("pdfStartDate")) document.getElementById("pdfStartDate").value = firstDay;
   if (document.getElementById("pdfEndDate")) document.getElementById("pdfEndDate").value = lastDay;
   if (document.getElementById("jornada-fecha")) document.getElementById("jornada-fecha").value = hoyStr;
   if (document.getElementById("filtro-fecha-inicio-conta")) document.getElementById("filtro-fecha-inicio-conta").value = firstDay;
   if (document.getElementById("filtro-fecha-fin-conta")) document.getElementById("filtro-fecha-fin-conta").value = lastDay;
-
   initEventListenersHoras();
-
   const usuarioActivo = JSON.parse(localStorage.getItem("usuario_activo"));
   if (usuarioActivo) {
     const loginScreen = document.getElementById("loginScreen");
@@ -856,12 +828,10 @@ window.addEventListener("DOMContentLoaded", () => {
     configurarVistaPorRol(usuarioActivo);
   }
 });
-
 function toggleUserMenu() {
   const dropdown = document.getElementById("userDropdownMenu");
   if (dropdown) dropdown.classList.toggle("hidden");
 }
-
 function verificarModoMantenimiento() {
   const enMantenimiento = false;
   const pantallaMantenimiento = document.getElementById("maintenance-screen");
@@ -875,22 +845,18 @@ function verificarModoMantenimiento() {
     pantallaMantenimiento.style.display = "none";
   }
 }
-
 function switchTab(tab) {
   const usuarioActivo = JSON.parse(localStorage.getItem("usuario_activo"));
   const rol = normalizarTexto(usuarioActivo?.role);
   const esAdmin = rol === "admin" || rol === "administrador";
   const esCapacitaciones = rol === "capacitaciones";
-
   if (esCapacitaciones && tab !== "capacitaciones") {
     tab = "capacitaciones";
   }
-
   const tabsSoloHoras = ["horas", "diasRegistrados", "historial"];
   if (tabsSoloHoras.includes(tab) && !esUsuarioOperarioHoras(usuarioActivo) && !esAdmin) {
     tab = "pendientes";
   }
-
   const tabs = [
     "proyectos",
     "admin",
@@ -902,7 +868,6 @@ function switchTab(tab) {
     "contabilidad",
     "capacitaciones"
   ];
-
   tabs.forEach((t) => {
     const cap = t.charAt(0).toUpperCase() + t.slice(1);
     const btn = document.getElementById(`btnTab${cap}`);
@@ -913,7 +878,6 @@ function switchTab(tab) {
       sec.classList.toggle("active", t === tab);
     }
   });
-
   if (tab === "proyectos") renderMenuProyectos();
   if (tab === "admin") renderMenuAdmin();
   if (tab === "pendientes") renderTasks();
@@ -926,13 +890,11 @@ function switchTab(tab) {
     cargarModuloCapacitaciones();
   }
 }
-
 // ==========================================
 // MÓDULO DE CAPACITACIONES
 // ==========================================
 let cacheCapacitacionesLista = [];
 let contadorPreguntasCap = 0;
-
 function escaparHTMLCap(valor) {
   return String(valor ?? "").replace(/[&<>"']/g, (caracter) => ({
     "&": "&amp;",
@@ -942,21 +904,16 @@ function escaparHTMLCap(valor) {
     "'": "&#39;"
   })[caracter]);
 }
-
 function renderMediaCapacitacionHTML(archivos = []) {
   if (!Array.isArray(archivos) || !archivos.length) return "";
   return archivos.map((archivo) => {
     const rawUrl = (archivo.url || archivo.src || "").trim();
     if (!rawUrl) return "";
-
     const esVideo = archivo.tipo === "video" || /\.(mp4|webm|mov)(\?|$)/i.test(rawUrl) || Boolean(extraerDriveFileId(rawUrl) && archivo.tipo === "video");
-
     if (esVideo) {
       const previewUrl = obtenerUrlPreviewDrive(rawUrl);
       const driveId = extraerDriveFileId(rawUrl);
       const viewUrl = driveId ? `https://drive.google.com/file/d/${driveId}/view` : rawUrl;
-
-      // Vista previa local (ej. Base64 en vista previa antes de guardar)
       if (rawUrl.startsWith("data:video/")) {
         return `
           <div class="card" style="margin-bottom:12px;">
@@ -965,8 +922,6 @@ function renderMediaCapacitacionHTML(archivos = []) {
           </div>
         `;
       }
-
-      // Video alojado en Google Drive -> usar /preview en iframe
       if (previewUrl) {
         return `
           <div class="card" style="margin-bottom:12px;">
@@ -988,7 +943,6 @@ function renderMediaCapacitacionHTML(archivos = []) {
         `;
       }
     }
-
     const urlImagen = normalizarUrlMedia(rawUrl);
     return `
       <div class="card" style="margin-bottom:12px; text-align:center;">
@@ -1004,7 +958,6 @@ function renderMediaCapacitacionHTML(archivos = []) {
     `;
   }).join("");
 }
-
 function renderVistaPreviaEmpleadoHTML(capacitacion, preguntas = [], archivos = []) {
   const mediaHtml = renderMediaCapacitacionHTML(archivos);
   const preguntasHtml = (preguntas || []).map((p, idx) => {
@@ -1021,7 +974,6 @@ function renderVistaPreviaEmpleadoHTML(capacitacion, preguntas = [], archivos = 
       </div>
     `;
   }).join("");
-
   return `
     <div class="card" style="border:2px solid #040B5D; background:#fff;">
       <div style="background:#eff6ff; color:#040B5D; padding:8px 12px; border-radius:6px; font-size:0.8rem; font-weight:700; margin-bottom:12px;">
@@ -1036,7 +988,6 @@ function renderVistaPreviaEmpleadoHTML(capacitacion, preguntas = [], archivos = 
     </div>
   `;
 }
-
 function mostrarVistaPreviaDesdeFormulario() {
   const root = document.getElementById("capacitaciones-root");
   if (!root) return;
@@ -1045,7 +996,6 @@ function mostrarVistaPreviaDesdeFormulario() {
   const contenido = document.getElementById("cap-contenido")?.value.trim() || "";
   const audiencia = document.getElementById("cap-audiencia")?.value || "todos";
   const fechaEvaluacion = document.getElementById("cap-fecha")?.value || "";
-
   const preguntas = [];
   document.querySelectorAll("#cap-preguntas [data-pregunta]").forEach((el) => {
     const preguntaTxt = el.querySelector(".pregunta-texto")?.value.trim() || "";
@@ -1058,10 +1008,8 @@ function mostrarVistaPreviaDesdeFormulario() {
       preguntas.push({ pregunta: preguntaTxt, opciones });
     }
   });
-
   const archivosActuales = Array.isArray(window._capArchivosEditando) ? [...window._capArchivosEditando] : [];
   const inputFiles = Array.from(document.getElementById("cap-archivos")?.files || []);
-
   const renderizar = (archivosFinales) => {
     let previewBox = document.getElementById("cap-vista-previa-box");
     if (!previewBox) {
@@ -1077,12 +1025,10 @@ function mostrarVistaPreviaDesdeFormulario() {
     `;
     previewBox.scrollIntoView({ behavior: "smooth" });
   };
-
   if (!inputFiles.length) {
     renderizar(archivosActuales);
     return;
   }
-
   Promise.all(inputFiles.map((archivo) => new Promise((resolve) => {
     const lector = new FileReader();
     lector.onload = () => resolve({
@@ -1097,7 +1043,6 @@ function mostrarVistaPreviaDesdeFormulario() {
     renderizar([...archivosActuales, ...validos]);
   });
 }
-
 async function verVistaPreviaCapacitacionGuardada(capacitacionId) {
   const root = document.getElementById("capacitaciones-root");
   if (!root) return;
@@ -1109,7 +1054,6 @@ async function verVistaPreviaCapacitacionGuardada(capacitacionId) {
     const cap = datos?.capacitacion || capCache;
     const preguntas = datos?.preguntas || cap.preguntas || [];
     const archivos = datos?.archivos || cap.archivos || [];
-
     root.innerHTML = `
       ${renderVistaPreviaEmpleadoHTML(cap, preguntas, archivos)}
       <button type="button" class="btn-primary" onclick="cargarModuloCapacitaciones()">Volver a capacitaciones</button>
@@ -1119,7 +1063,6 @@ async function verVistaPreviaCapacitacionGuardada(capacitacionId) {
     await cargarModuloCapacitaciones();
   }
 }
-
 async function cargarModuloCapacitaciones() {
   const root = document.getElementById("capacitaciones-root");
   if (!root) return;
@@ -1128,19 +1071,16 @@ async function cargarModuloCapacitaciones() {
     root.textContent = "Debes iniciar sesión para ver las capacitaciones.";
     return;
   }
-
   const rol = normalizarTexto(usuario.role);
   const esGestor = rol === "capacitaciones";
   const esAdmin = rol === "admin" || rol === "administrador";
   const puedeGestionar = esGestor || esAdmin;
-
   root.innerHTML = `
     <div class="card">
       <h2>🎓 Capacitaciones AYAX</h2>
       <p>Cargando capacitaciones...</p>
     </div>
   `;
-
   try {
     const url = puedeGestionar
       ? "/api/capacitaciones"
@@ -1152,18 +1092,15 @@ async function cargarModuloCapacitaciones() {
     const dataApi = await respuesta.json();
     const capacitacionesRaw = Array.isArray(dataApi) ? dataApi : (dataApi.capacitaciones || []);
     cacheCapacitacionesLista = capacitacionesRaw;
-
     const capacitaciones = puedeGestionar
       ? capacitacionesRaw
       : capacitacionesRaw.filter((c) => normalizarTexto(c.estado_empleado) !== "completada");
-
     let contenido = `
       <div class="card">
         <h2>🎓 Capacitaciones AYAX</h2>
         <p>Bienvenido, ${escaparHTMLCap(usuario.name)}.</p>
       </div>
     `;
-
     if (puedeGestionar) {
       contenido += `
         <div class="card">
@@ -1180,7 +1117,6 @@ async function cargarModuloCapacitaciones() {
         </div>
       `;
     }
-
     if (!capacitaciones.length) {
       contenido += `
         <div class="card">
@@ -1220,7 +1156,6 @@ async function cargarModuloCapacitaciones() {
         `;
       }).join("");
     }
-
     root.innerHTML = contenido;
   } catch (error) {
     console.error("Error cargando capacitaciones:", error);
@@ -1233,13 +1168,11 @@ async function cargarModuloCapacitaciones() {
     `;
   }
 }
-
 async function abrirCapacitacion(capacitacionId, destinatarioId) {
   const root = document.getElementById("capacitaciones-root");
   if (!root) return;
   const usuario = JSON.parse(localStorage.getItem("usuario_activo") || "null");
   const destFinal = destinatarioId || usuario?.phone || "";
-
   root.innerHTML = `
     <div class="card">
       <h2>🎓 Cargando capacitación...</h2>
@@ -1254,11 +1187,9 @@ async function abrirCapacitacion(capacitacionId, destinatarioId) {
     const capacitacion = datos.capacitacion;
     const preguntas = datos.preguntas || [];
     const archivos = datos.archivos || [];
-
     if (!preguntas.length) {
       throw new Error("Esta capacitación todavía no tiene preguntas.");
     }
-
     let contenido = `
       <div class="card">
         <h2>🎓 ${escaparHTMLCap(capacitacion.titulo)}</h2>
@@ -1266,15 +1197,12 @@ async function abrirCapacitacion(capacitacionId, destinatarioId) {
         ${capacitacion.contenido ? `<div style="white-space:pre-line;">${escaparHTMLCap(capacitacion.contenido)}</div>` : ""}
       </div>
     `;
-
     contenido += renderMediaCapacitacionHTML(archivos);
-
     contenido += `
       <div class="card">
         <h3>📝 Evaluación</h3>
         <form id="formulario-evaluacion">
     `;
-
     preguntas.forEach((pregunta, indice) => {
       contenido += `
         <div class="form-group" style="margin-bottom:20px;">
@@ -1298,7 +1226,6 @@ async function abrirCapacitacion(capacitacionId, destinatarioId) {
       });
       contenido += `</div>`;
     });
-
     contenido += `
           <button type="submit" class="btn-primary">Enviar evaluación</button>
         </form>
@@ -1307,9 +1234,7 @@ async function abrirCapacitacion(capacitacionId, destinatarioId) {
         </button>
       </div>
     `;
-
     root.innerHTML = contenido;
-
     document.getElementById("formulario-evaluacion").addEventListener("submit", async (evento) => {
       evento.preventDefault();
       const respuestas = preguntas.map((pregunta) => {
@@ -1348,12 +1273,9 @@ async function abrirCapacitacion(capacitacionId, destinatarioId) {
         if (!envio.ok) {
           throw new Error(resultado.error || "No se pudo enviar la evaluación.");
         }
-
-        // Quitar de inmediato la capacitación resuelta de la caché local
         cacheCapacitacionesLista = (cacheCapacitacionesLista || []).filter(
           (c) => String(c.id) !== String(capacitacionId)
         );
-
         const porcentaje = Number(resultado.resultado?.porcentaje ?? 0);
         root.innerHTML = `
           <div class="card">
@@ -1366,8 +1288,6 @@ async function abrirCapacitacion(capacitacionId, destinatarioId) {
             </button>
           </div>
         `;
-
-        // Refrescar automáticamente el panel de pendientes tras 4 segundos
         setTimeout(() => {
           const formEvaluacionActivo = document.getElementById("formulario-evaluacion");
           if (!formEvaluacionActivo && document.getElementById("capacitaciones-root")) {
@@ -1390,18 +1310,15 @@ async function abrirCapacitacion(capacitacionId, destinatarioId) {
     `;
   }
 }
-
 function mostrarFormularioCapacitacion(datosEdicion = null) {
   const contenedor = document.getElementById("formulario-capacitacion");
   if (!contenedor) return;
   contadorPreguntasCap = 0;
-
   const esEdicion = Boolean(datosEdicion && datosEdicion.capacitacion);
   const cap = datosEdicion?.capacitacion || {};
   const preguntasIniciales = Array.isArray(datosEdicion?.preguntas) ? datosEdicion.preguntas : [];
   const archivosIniciales = Array.isArray(datosEdicion?.archivos) ? datosEdicion.archivos : [];
   window._capArchivosEditando = [...archivosIniciales];
-
   contenedor.innerHTML = `
     <div class="card" style="margin-top:20px; border:2px solid #040B5D;">
       <h3>${esEdicion ? "✏️ Modificar capacitación" : "📝 Nueva capacitación"}</h3>
@@ -1454,14 +1371,12 @@ function mostrarFormularioCapacitacion(datosEdicion = null) {
       </div>
     </div>
   `;
-
   if (preguntasIniciales.length) {
     preguntasIniciales.forEach((preg) => agregarPreguntaCapacitacion(preg));
   } else {
     agregarPreguntaCapacitacion();
   }
 }
-
 function quitarArchivoEdicion(index) {
   if (!Array.isArray(window._capArchivosEditando)) return;
   window._capArchivosEditando.splice(index, 1);
@@ -1474,7 +1389,6 @@ function quitarArchivoEdicion(index) {
     </div>
   `).join("");
 }
-
 function agregarPreguntaCapacitacion(preguntaData = null) {
   const contenedor = document.getElementById("cap-preguntas");
   if (!contenedor) return;
@@ -1492,14 +1406,12 @@ function agregarPreguntaCapacitacion(preguntaData = null) {
     <button type="button" class="btn-secondary" onclick="this.closest('[data-pregunta]').remove()">🗑️ Eliminar pregunta</button>
   `;
   contenedor.appendChild(pregunta);
-
   const btnAgregarOp = pregunta.querySelector("button[onclick*='agregarOpcionCapacitacion']");
   const opciones = Array.isArray(preguntaData?.opciones) && preguntaData.opciones.length
     ? preguntaData.opciones
     : [null, null];
   opciones.forEach((op) => agregarOpcionCapacitacion(btnAgregarOp, op));
 }
-
 function agregarOpcionCapacitacion(boton, opcionData = null) {
   const pregunta = boton.closest("[data-pregunta]");
   if (!pregunta) return;
@@ -1521,7 +1433,6 @@ function agregarOpcionCapacitacion(boton, opcionData = null) {
   `;
   contenedor.appendChild(opcion);
 }
-
 async function editarCapacitacionExistente(capacitacionId) {
   const root = document.getElementById("capacitaciones-root");
   if (!root) return;
@@ -1544,7 +1455,6 @@ async function editarCapacitacionExistente(capacitacionId) {
     alert("No fue posible cargar la capacitación para modificar.");
   }
 }
-
 async function eliminarCapacitacionExistente(capacitacionId) {
   if (!confirm("¿Seguro que deseas eliminar esta capacitación? Se perderán sus asignaciones y respuestas.")) {
     return;
@@ -1575,7 +1485,6 @@ async function eliminarCapacitacionExistente(capacitacionId) {
     alert(err.message || "Ocurrió un error al eliminar la capacitación.");
   }
 }
-
 async function guardarNuevaCapacitacion() {
   const editId = (document.getElementById("cap-edit-id")?.value || "").trim();
   const esEdicion = Boolean(editId);
@@ -1585,7 +1494,6 @@ async function guardarNuevaCapacitacion() {
   const audiencia = document.getElementById("cap-audiencia").value;
   const fechaEvaluacion = document.getElementById("cap-fecha").value;
   const usuario = JSON.parse(localStorage.getItem("usuario_activo") || "null");
-
   if (!usuario) {
     alert("Debes iniciar sesión.");
     return;
@@ -1594,7 +1502,6 @@ async function guardarNuevaCapacitacion() {
     alert("Debes ingresar el título y la fecha de evaluación.");
     return;
   }
-
   const preguntasDOM = document.querySelectorAll("#cap-preguntas [data-pregunta]");
   const preguntas = [];
   for (const elemento of preguntasDOM) {
@@ -1619,12 +1526,10 @@ async function guardarNuevaCapacitacion() {
     }
     preguntas.push({ pregunta, opciones });
   }
-
   if (!preguntas.length) {
     alert("Debes crear al menos una pregunta.");
     return;
   }
-
   const usuarios = getDBUsers();
   const destinatarios = usuarios
     .filter((u) => {
@@ -1649,12 +1554,10 @@ async function guardarNuevaCapacitacion() {
       };
     })
     .filter((u) => u.empleadoId);
-
   if (!destinatarios.length) {
     alert("No hay empleados registrados para esta audiencia.");
     return;
   }
-
   const boton = document.querySelector(
     '#formulario-capacitacion button[onclick="guardarNuevaCapacitacion()"]'
   );
@@ -1662,7 +1565,6 @@ async function guardarNuevaCapacitacion() {
     boton.disabled = true;
     boton.textContent = "Guardando...";
   }
-
   try {
     const archivos = Array.isArray(window._capArchivosEditando)
       ? [...window._capArchivosEditando]
@@ -1687,7 +1589,6 @@ async function guardarNuevaCapacitacion() {
         nombre: archivo.name
       });
     }
-
     const payload = {
       accion: esEdicion ? "editar" : "crear",
       capacitacionId: esEdicion ? editId : undefined,
@@ -1704,13 +1605,11 @@ async function guardarNuevaCapacitacion() {
       archivos,
       preguntas
     };
-
     let respuesta = await fetch("/api/capacitaciones", {
       method: esEdicion ? "PUT" : "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload)
     });
-
     if (esEdicion && !respuesta.ok) {
       respuesta = await fetch("/api/capacitaciones", {
         method: "POST",
@@ -1718,12 +1617,10 @@ async function guardarNuevaCapacitacion() {
         body: JSON.stringify(payload)
       });
     }
-
     const resultado = await respuesta.json();
     if (!respuesta.ok) {
       throw new Error(resultado.error || "No fue posible guardar la capacitación.");
     }
-
     window._capArchivosEditando = [];
     alert(esEdicion ? "¡Capacitación modificada correctamente!" : "¡Capacitación creada y asignada correctamente!");
     await cargarModuloCapacitaciones();
@@ -1736,30 +1633,24 @@ async function guardarNuevaCapacitacion() {
     }
   }
 }
-
 async function verSeguimientoCapacitacion(capacitacionId) {
   const root = document.getElementById("capacitaciones-root");
   if (!root) return;
   root.innerHTML = `<div class="card"><h2>📊 Cargando resultados y seguimiento...</h2></div>`;
-
   try {
     const resp = await fetch(`/api/capacitaciones?id=${encodeURIComponent(capacitacionId)}`);
     const datos = resp.ok ? await resp.json() : {};
     const capCache = cacheCapacitacionesLista.find((c) => String(c.id) === String(capacitacionId)) || {};
     const cap = datos.capacitacion || capCache;
     const preguntas = Array.isArray(datos.preguntas) ? datos.preguntas : (cap.preguntas || []);
-
     const usuariosDB = getDBUsers();
     const mapaUsuarios = new Map(usuariosDB.map((u) => [String(u.phone), u]));
-
     const destinatariosRaw = Array.isArray(datos.destinatarios)
       ? datos.destinatarios
       : (Array.isArray(cap.destinatarios) ? cap.destinatarios : []);
-
     const respuestasRaw = Array.isArray(datos.respuestas)
       ? datos.respuestas
       : (Array.isArray(datos.resultados) ? datos.resultados : (Array.isArray(cap.respuestas) ? cap.respuestas : []));
-
     const respondidosMap = new Map();
     respuestasRaw.forEach((r) => {
       const empId = String(r.empleadoId || r.empleado_id || r.destinatario_id || r.phone || "");
@@ -1770,7 +1661,6 @@ async function verSeguimientoCapacitacion(capacitacionId) {
       const hora = r.horaRespuesta || r.hora_respuesta || (r.created_at && String(r.created_at).includes("T") ? String(r.created_at).split("T")[1].slice(0, 5) : "");
       const porcentaje = Number(r.porcentaje ?? r.resultado ?? 0);
       const detallesResp = Array.isArray(r.respuestas) ? r.respuestas : (Array.isArray(r.detalle) ? r.detalle : []);
-
       respondidosMap.set(empId || nombre, {
         empleadoId: empId,
         nombre,
@@ -1781,7 +1671,6 @@ async function verSeguimientoCapacitacion(capacitacionId) {
         respuestas: detallesResp
       });
     });
-
     const listaDestinatarios = destinatariosRaw.length
       ? destinatariosRaw.map((d) => {
           const empId = String(d.empleadoId || d.empleado_id || d.phone || "");
@@ -1807,31 +1696,24 @@ async function verSeguimientoCapacitacion(capacitacionId) {
             nombre: u.name,
             cargo: u.cargo || "No registrado"
           }));
-
     const respondidosList = Array.from(respondidosMap.values());
     const idsRespondidos = new Set(respondidosList.map((x) => x.empleadoId).filter(Boolean));
     const nombresRespondidos = new Set(respondidosList.map((x) => normalizarTexto(x.nombre)));
-
     const faltantesList = listaDestinatarios.filter((d) => {
       const yaPorId = d.empleadoId && idsRespondidos.has(d.empleadoId);
       const yaPorNombre = d.nombre && nombresRespondidos.has(normalizarTexto(d.nombre));
       return !yaPorId && !yaPorNombre;
     });
-
     const totalAsignados = Math.max(listaDestinatarios.length, respondidosList.length, 1);
     const progresoPct = Math.min(100, Number(((respondidosList.length / totalAsignados) * 100).toFixed(1)));
-
     const promedioAcierto = respondidosList.length
       ? Number((respondidosList.reduce((acc, item) => acc + item.porcentaje, 0) / respondidosList.length).toFixed(1))
       : 0;
-
-    // Porcentaje de acierto por pregunta si hay detalle de respuestas y puntajes
     const graficosPreguntas = preguntas.map((preg, idx) => {
       const opciones = Array.isArray(preg.opciones) ? preg.opciones : [];
       const maxPuntaje = opciones.reduce((m, o) => Math.max(m, Number(o.puntaje || 0)), 0);
       let sumaPct = 0;
       let contResp = 0;
-
       respondidosList.forEach((respEmp) => {
         const hallada = (respEmp.respuestas || []).find(
           (item) => String(item.preguntaId) === String(preg.id) || normalizarTexto(item.preguntaTexto) === normalizarTexto(preg.pregunta)
@@ -1847,7 +1729,6 @@ async function verSeguimientoCapacitacion(capacitacionId) {
           }
         }
       });
-
       const pctPregunta = contResp > 0 ? Number((sumaPct / contResp).toFixed(1)) : 0;
       return {
         numero: idx + 1,
@@ -1855,7 +1736,6 @@ async function verSeguimientoCapacitacion(capacitacionId) {
         pct: pctPregunta
       };
     });
-
     window._ultimoInformeCapacitacion = {
       titulo: cap.titulo || "Capacitación",
       fechaEvaluacion: cap.fecha_evaluacion || cap.fechaEvaluacion || "",
@@ -1865,7 +1745,6 @@ async function verSeguimientoCapacitacion(capacitacionId) {
       faltantesList,
       graficosPreguntas
     };
-
     const diagnosticoComprension = !respondidosList.length
       ? `<span style="color:#64748b;">Sin respuestas aún para medir comprensión.</span>`
       : promedioAcierto >= 80
@@ -1873,7 +1752,6 @@ async function verSeguimientoCapacitacion(capacitacionId) {
         : promedioAcierto >= 60
           ? `<span style="color:#d97706; font-weight:700;">Comprensión intermedia (${promedioAcierto}%). Se sugiere reforzar puntos clave.</span>`
           : `<span style="color:#dc2626; font-weight:700;">Comprensión baja (${promedioAcierto}%). Se recomienda reforzar la capacitación.</span>`;
-
     const barrasPreguntasHtml = graficosPreguntas.length
       ? graficosPreguntas.map((g) => {
           const colorBarra = g.pct >= 80 ? "#16a34a" : (g.pct >= 60 ? "#d97706" : "#dc2626");
@@ -1890,7 +1768,6 @@ async function verSeguimientoCapacitacion(capacitacionId) {
           `;
         }).join("")
       : `<p class="muted" style="font-size:0.82rem;">Promedio general de acierto: <strong>${promedioAcierto.toFixed(1)}%</strong></p>`;
-
     const respondidosHtml = respondidosList.length
       ? respondidosList.map((r) => {
           const respTexto = Array.isArray(r.respuestas) && r.respuestas.length
@@ -1908,13 +1785,11 @@ async function verSeguimientoCapacitacion(capacitacionId) {
           `;
         }).join("")
       : `<p class="empty-msg">Nadie ha respondido esta capacitación todavía.</p>`;
-
     const faltantesHtml = faltantesList.length
       ? `<ul style="padding-left:18px; font-size:0.84rem; margin-top:6px;">
           ${faltantesList.map((f) => `<li style="margin-bottom:4px;"><strong>${escaparHTMLCap(f.nombre)}</strong> — ${escaparHTMLCap(f.cargo)}</li>`).join("")}
         </ul>`
       : `<p style="color:#16a34a; font-weight:700; font-size:0.85rem;">✅ Todos los destinatarios ya respondieron (100%).</p>`;
-
     root.innerHTML = `
       <div class="card">
         <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
@@ -1922,7 +1797,6 @@ async function verSeguimientoCapacitacion(capacitacionId) {
           <button type="button" class="btn-back" onclick="cargarModuloCapacitaciones()">Volver</button>
         </div>
         <p class="muted" style="margin-top:6px;">${escaparHTMLCap(cap.descripcion || "")}</p>
-
         <div style="margin-top:12px;">
           <div style="display:flex; justify-content:space-between; font-size:0.85rem; font-weight:700; color:#040B5D; margin-bottom:6px;">
             <span>Progreso de respuestas (${respondidosList.length} de ${listaDestinatarios.length || respondidosList.length})</span>
@@ -1932,25 +1806,21 @@ async function verSeguimientoCapacitacion(capacitacionId) {
             <div style="width:${progresoPct}%; height:100%; background:#27ae60; transition:width 0.3s ease;"></div>
           </div>
         </div>
-
         <div style="margin-top:16px; padding:12px; border:1px solid #DDC9B8; border-radius:8px; background:#fdfbf7;">
           <h3 style="margin-top:0; font-size:0.95rem;">📈 Porcentajes de acierto y nivel de comprensión</h3>
           <p style="font-size:0.85rem; margin-bottom:10px;">Promedio general: <strong>${promedioAcierto.toFixed(1)}%</strong> — ${diagnosticoComprension}</p>
           ${barrasPreguntasHtml}
         </div>
-
         <div style="margin-top:14px;">
           <button type="button" class="btn-primary" style="background:#27ae60;" onclick="exportarExcelCapacitacion()">
             📥 Descargar informe en Excel (.xls)
           </button>
         </div>
       </div>
-
       <div class="card">
         <h3>✅ Quienes ya respondieron (${respondidosList.length})</h3>
         ${respondidosHtml}
       </div>
-
       <div class="card">
         <h3>⏳ Quienes faltan por responder (${faltantesList.length})</h3>
         ${faltantesHtml}
@@ -1966,14 +1836,12 @@ async function verSeguimientoCapacitacion(capacitacionId) {
     `;
   }
 }
-
 function exportarExcelCapacitacion() {
   const inf = window._ultimoInformeCapacitacion;
   if (!inf) {
     alert("No hay datos de informe disponibles para exportar.");
     return;
   }
-
   const filasRespondidos = (inf.respondidosList || []).map((r) => {
     const respResumen = (r.respuestas || [])
       .map((item, i) => `${item.preguntaTexto || "P" + (i + 1)}: ${item.respuestaTexto || item.opcionId || ""}`)
@@ -1990,7 +1858,6 @@ function exportarExcelCapacitacion() {
       </tr>
     `;
   }).join("");
-
   const filasFaltantes = (inf.faltantesList || []).map((f) => `
     <tr>
       <td>Pendiente</td>
@@ -2002,7 +1869,6 @@ function exportarExcelCapacitacion() {
       <td>Sin responder</td>
     </tr>
   `).join("");
-
   const filasAciertoPregunta = (inf.graficosPreguntas || []).map((g) => `
     <tr>
       <td colspan="5">Pregunta ${g.numero}: ${escaparHTMLCap(g.pregunta)}</td>
@@ -2010,7 +1876,6 @@ function exportarExcelCapacitacion() {
       <td>${g.pct >= 80 ? "Comprendido" : "Reforzar"}</td>
     </tr>
   `).join("");
-
   const htmlExcel = `
     <html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
     <head><meta charset="UTF-8"></head>
@@ -2037,7 +1902,6 @@ function exportarExcelCapacitacion() {
     </body>
     </html>
   `;
-
   const blob = new Blob([htmlExcel], { type: "application/vnd.ms-excel;charset=utf-8;" });
   const link = document.createElement("a");
   link.href = URL.createObjectURL(blob);
@@ -2046,30 +1910,25 @@ function exportarExcelCapacitacion() {
   link.click();
   document.body.removeChild(link);
 }
-
 function horaActualHHMM() {
   const ahora = new Date();
   return `${String(ahora.getHours()).padStart(2, "0")}:${String(ahora.getMinutes()).padStart(2, "0")}`;
 }
-
 function obtenerFechaLocalYYYYMMDD(dateObj = new Date()) {
   const y = dateObj.getFullYear();
   const m = String(dateObj.getMonth() + 1).padStart(2, "0");
   const d = String(dateObj.getDate()).padStart(2, "0");
   return `${y}-${m}-${d}`;
 }
-
 function formatearFechaDDMMAAAA(fechaStr) {
   if (!fechaStr || !fechaStr.includes("-")) return fechaStr || "";
   const [y, m, d] = fechaStr.split("-");
   return `${d}/${m}/${y}`;
 }
-
 function obtenerClaveMes(fechaStr) {
   if (!fechaStr || fechaStr.length < 7) return obtenerFechaLocalYYYYMMDD().slice(0, 7);
   return fechaStr.slice(0, 7);
 }
-
 function formatearNombreMes(claveMes) {
   const [y, m] = claveMes.split("-").map(Number);
   const nombres = [
@@ -2079,7 +1938,6 @@ function formatearNombreMes(claveMes) {
   const nombreMes = nombres[(m || 1) - 1] || "Mes";
   return `${nombreMes} ${y} (${claveMes})`;
 }
-
 // ==========================================
 // ROL PROYECTOS
 // ==========================================
@@ -2087,11 +1945,9 @@ function renderMenuProyectos() {
   document.getElementById("grid-proyectos-menu")?.classList.remove("hidden");
   document.getElementById("subvista-proyectos-container")?.classList.add("hidden");
 }
-
 function volverMenuProyectos() {
   renderMenuProyectos();
 }
-
 function abrirFormularioCrearTarea() {
   const { code } = getNextConsecutivoGP();
   const ops = getDBOperadores().map((o) => `<option value="${o}">${o}</option>`).join("");
@@ -2144,7 +2000,6 @@ function abrirFormularioCrearTarea() {
       <button type="submit" class="btn-primary" style="background:#27ae60;">Asignar Tarea</button>
     </form>
   `;
-
   document.getElementById("form-crear-tarea-proyectos").addEventListener("submit", (e) => {
     e.preventDefault();
     const nuevaTarea = {
@@ -2168,7 +2023,6 @@ function abrirFormularioCrearTarea() {
     volverMenuProyectos();
   });
 }
-
 function verSubVistaProyectos(tipo) {
   document.getElementById("grid-proyectos-menu").classList.add("hidden");
   const container = document.getElementById("subvista-proyectos-container");
@@ -2196,7 +2050,6 @@ function verSubVistaProyectos(tipo) {
   `;
   filtrarListaSubvistaProyectos(tipo);
 }
-
 function filtrarListaSubvistaProyectos(tipo) {
   const container = document.getElementById("lista-subvista-proyectos-content");
   if (!container) return;
@@ -2220,12 +2073,10 @@ function filtrarListaSubvistaProyectos(tipo) {
     if (fFin && fTarea > fFin) return false;
     return true;
   });
-
   if (!filtradas.length) {
     container.innerHTML = `<p class="empty-msg">No hay tareas en esta sección con esos filtros.</p>`;
     return;
   }
-
   container.innerHTML = filtradas.map((t) => {
     const diasHtml = (t.diasDetalle && t.diasDetalle.length)
       ? `<div style="margin-top:8px; padding-top:8px; border-top:1px solid #e2e8f0; font-size:0.78rem;">
@@ -2238,7 +2089,6 @@ function filtrarListaSubvistaProyectos(tipo) {
           `).join("")}
         </div>`
       : "";
-
     return `
       <div class="task-card">
         <div class="task-header">
@@ -2255,7 +2105,6 @@ function filtrarListaSubvistaProyectos(tipo) {
     `;
   }).join("");
 }
-
 function cancelarTareaPorProyectos(id) {
   if (!confirm(`¿Cancelar la tarea ${id}? Al operario se le marcará como cancelada y no podrá iniciar ni registrar.`)) return;
   let tasks = JSON.parse(localStorage.getItem("ayax_tasks_db") || "[]");
@@ -2264,7 +2113,6 @@ function cancelarTareaPorProyectos(id) {
   alert(`Tarea ${id} marcada como cancelada.`);
   filtrarListaSubvistaProyectos("pendientes");
 }
-
 function renderInformesProyectos(container) {
   container.innerHTML = `
     <div class="form-group">
@@ -2290,7 +2138,6 @@ function renderInformesProyectos(container) {
     <button type="button" class="btn-primary" onclick="descargarExcelInformesProyectos()" style="background:#27ae60;">Descargar Excel (.xls)</button>
   `;
 }
-
 function descargarExcelInformesProyectos() {
   const est = document.getElementById("inf-p-estado")?.value || "todas";
   const fIni = document.getElementById("inf-p-inicio")?.value || "";
@@ -2303,7 +2150,6 @@ function descargarExcelInformesProyectos() {
     if (fFin && fT > fFin) return false;
     return true;
   });
-
   let filasHtml = "";
   filtradas.forEach((t) => {
     const fechaCreacionStr = (t.fechaCreacion || "").slice(0, 10);
@@ -2347,7 +2193,6 @@ function descargarExcelInformesProyectos() {
       </tr>`;
     }
   });
-
   const html = `<html xmlns:x="urn:schemas-microsoft-com:office:excel"><head><meta charset="UTF-8"></head><body><table border="1">
     <thead><tr>
       <th>Fecha Creación</th><th>Código Tarea</th><th>Cliente</th><th>Dirección</th>
@@ -2357,7 +2202,6 @@ function descargarExcelInformesProyectos() {
     </tr></thead>
     <tbody>${filasHtml}</tbody>
   </table></body></html>`;
-
   const blob = new Blob([html], { type: "application/vnd.ms-excel;charset=utf-8;" });
   const link = document.createElement("a");
   link.href = URL.createObjectURL(blob);
@@ -2366,7 +2210,6 @@ function descargarExcelInformesProyectos() {
   link.click();
   document.body.removeChild(link);
 }
-
 // ==========================================
 // ROL ADMINISTRADOR
 // ==========================================
@@ -2374,11 +2217,9 @@ function renderMenuAdmin() {
   document.getElementById("grid-admin-menu")?.classList.remove("hidden");
   document.getElementById("subvista-admin-container")?.classList.add("hidden");
 }
-
 function volverMenuAdmin() {
   renderMenuAdmin();
 }
-
 function verSubVistaAdmin(tipo) {
   document.getElementById("grid-admin-menu").classList.add("hidden");
   const container = document.getElementById("subvista-admin-container");
@@ -2396,7 +2237,6 @@ function verSubVistaAdmin(tipo) {
   if (tipo === "informes") renderAdminInformes(body);
   if (tipo === "backup") renderAdminBackup(body);
 }
-
 function renderAdminUsuarios(container) {
   const users = getDBUsers();
   container.innerHTML = `
@@ -2465,7 +2305,6 @@ function renderAdminUsuarios(container) {
       `).join("")}
     </div>
   `;
-
   document.getElementById("form-admin-crear-user").addEventListener("submit", (e) => {
     e.preventDefault();
     const phone = document.getElementById("u-phone").value.trim();
@@ -2474,7 +2313,6 @@ function renderAdminUsuarios(container) {
     const cargo = document.getElementById("u-cargo").value.trim();
     const role = document.getElementById("u-role").value;
     const salary = parseFloat(document.getElementById("u-salary").value) || 0;
-
     if (!/^\d{4}$/.test(pin)) {
       alert("El PIN debe tener exactamente 4 dígitos numéricos.");
       return;
@@ -2494,7 +2332,6 @@ function renderAdminUsuarios(container) {
     renderAdminUsuarios(container);
   });
 }
-
 function editarUsuarioAdmin(index) {
   const users = getDBUsers();
   const u = users[index];
@@ -2514,7 +2351,6 @@ function editarUsuarioAdmin(index) {
   if (nuevoRol === null) return;
   const nuevoSalario = prompt("Salario base:", String(u.salary || 0));
   if (nuevoSalario === null) return;
-
   if (!/^\d{4}$/.test(nuevoPin.trim())) {
     alert("El PIN debe tener exactamente 4 dígitos numéricos.");
     return;
@@ -2543,7 +2379,6 @@ function editarUsuarioAdmin(index) {
     alert("Ese número de teléfono ya está registrado.");
     return;
   }
-
   users[index] = {
     ...u,
     phone: telefonoNormalizado,
@@ -2557,14 +2392,12 @@ function editarUsuarioAdmin(index) {
   alert("Usuario actualizado correctamente.");
   renderAdminUsuarios(document.getElementById("subvista-admin-body"));
 }
-
 function eliminarUsuarioAdmin(phone) {
   if (!confirm("¿Eliminar este usuario?")) return;
   const currentUsers = getDBUsers().filter((u) => String(u.phone) !== String(phone));
   saveDBUsers(currentUsers);
   renderAdminUsuarios(document.getElementById("subvista-admin-body"));
 }
-
 function renderAdminCatalogos(container) {
   const ops = getDBOperadores();
   const aps = getDBAparejadores();
@@ -2626,7 +2459,6 @@ function renderAdminCatalogos(container) {
     </div>
   `;
 }
-
 function agregarOperadorAdmin() {
   const name = document.getElementById("new-op-name")?.value.trim();
   if (!name) return;
@@ -2635,7 +2467,6 @@ function agregarOperadorAdmin() {
   localStorage.setItem("ayax_operadores_db", JSON.stringify(ops));
   renderAdminCatalogos(document.getElementById("subvista-admin-body"));
 }
-
 function editarOperadorAdmin(idx) {
   const ops = getDBOperadores();
   const nuevo = prompt("Editar nombre del operador:", ops[idx]);
@@ -2644,13 +2475,11 @@ function editarOperadorAdmin(idx) {
   localStorage.setItem("ayax_operadores_db", JSON.stringify(ops));
   renderAdminCatalogos(document.getElementById("subvista-admin-body"));
 }
-
 function eliminarOperadorAdmin(idx) {
   const ops = getDBOperadores().filter((_, i) => i !== idx);
   localStorage.setItem("ayax_operadores_db", JSON.stringify(ops));
   renderAdminCatalogos(document.getElementById("subvista-admin-body"));
 }
-
 function agregarAparejadorAdmin() {
   const name = document.getElementById("new-ap-name")?.value.trim();
   if (!name) return;
@@ -2659,7 +2488,6 @@ function agregarAparejadorAdmin() {
   localStorage.setItem("ayax_aparejadores_db", JSON.stringify(aps));
   renderAdminCatalogos(document.getElementById("subvista-admin-body"));
 }
-
 function editarAparejadorAdmin(idx) {
   const aps = getDBAparejadores();
   const nuevo = prompt("Editar nombre del aparejador:", aps[idx]);
@@ -2668,13 +2496,11 @@ function editarAparejadorAdmin(idx) {
   localStorage.setItem("ayax_aparejadores_db", JSON.stringify(aps));
   renderAdminCatalogos(document.getElementById("subvista-admin-body"));
 }
-
 function eliminarAparejadorAdmin(idx) {
   const aps = getDBAparejadores().filter((_, i) => i !== idx);
   localStorage.setItem("ayax_aparejadores_db", JSON.stringify(aps));
   renderAdminCatalogos(document.getElementById("subvista-admin-body"));
 }
-
 function agregarVehiculoAdmin() {
   const etiqueta = document.getElementById("new-veh-etiqueta")?.value.trim();
   if (!etiqueta) return;
@@ -2688,7 +2514,6 @@ function agregarVehiculoAdmin() {
   localStorage.setItem("ayax_vehiculos_db", JSON.stringify(vehs));
   renderAdminCatalogos(document.getElementById("subvista-admin-body"));
 }
-
 function editarVehiculoAdmin(idx) {
   const vehs = getDBVehiculos();
   const v = vehs[idx];
@@ -2701,13 +2526,11 @@ function editarVehiculoAdmin(idx) {
   localStorage.setItem("ayax_vehiculos_db", JSON.stringify(vehs));
   renderAdminCatalogos(document.getElementById("subvista-admin-body"));
 }
-
 function eliminarVehiculoAdmin(idx) {
   const vehs = getDBVehiculos().filter((_, i) => i !== idx);
   localStorage.setItem("ayax_vehiculos_db", JSON.stringify(vehs));
   renderAdminCatalogos(document.getElementById("subvista-admin-body"));
 }
-
 function renderAdminInformes(container) {
   container.innerHTML = `
     <div class="form-group">
@@ -2721,7 +2544,6 @@ function renderAdminInformes(container) {
     <button type="button" class="btn-primary" onclick="exportarInformePorRolAdmin()" style="background:#27ae60;">Generar Informe del Rol</button>
   `;
 }
-
 function exportarInformePorRolAdmin() {
   const rol = document.getElementById("admin-inf-rol")?.value || "proyectos";
   if (rol === "contabilidad") {
@@ -2731,14 +2553,12 @@ function exportarInformePorRolAdmin() {
     descargarExcelInformesProyectos();
   }
 }
-
 function renderAdminBackup(container) {
   container.innerHTML = `
     <p class="muted" style="margin-bottom:10px;">Descarga una copia de seguridad completa en formato JSON.</p>
     <button type="button" class="btn-primary" onclick="generarBackupJSON()" style="background:#ea580c;">Descargar Copia de Seguridad</button>
   `;
 }
-
 function generarBackupJSON() {
   const data = {
     users: getDBUsers(),
@@ -2757,11 +2577,35 @@ function generarBackupJSON() {
   link.click();
   document.body.removeChild(link);
 }
-
 // ==========================================
 // FLUJO DE JORNADA, DÍAS REGISTRADOS E HISTORIAL (OPERARIO HORAS)
 // ==========================================
+function asegurarCampoDireccionCierre() {
+  if (document.getElementById("jornada-direccion-fin")) return;
+  const formCierre = document.getElementById("form-cierre-jornada");
+  const horaFinEl = document.getElementById("jornada-hora-fin");
+  if (!formCierre) return;
+  const grupo = document.createElement("div");
+  grupo.className = "form-group";
+  grupo.id = "grupo-direccion-cierre";
+  grupo.innerHTML = `
+    <label for="jornada-direccion-fin">Dirección donde terminó la jornada *</label>
+    <div style="display:flex; gap:6px;">
+      <input type="text" id="jornada-direccion-fin" placeholder="Escribe o busca la dirección donde terminaste" style="flex:1;" required>
+      <button type="button" onclick="buscarDireccionEnCampo('jornada-direccion-fin')" style="padding:0 10px; background:#040B5D; color:#fff; border:none; border-radius:6px; font-weight:700; cursor:pointer; white-space:nowrap;">Buscar Dir.</button>
+      <button type="button" onclick="capturarGPSJornada('jornada-direccion-fin')" style="padding:0 10px; background:#BF956E; color:#fff; border:none; border-radius:6px; font-weight:700; cursor:pointer; white-space:nowrap;">GPS</button>
+    </div>
+    <small class="muted" style="font-size:0.74rem;">Muestra la dirección en texto (no coordenadas). Puedes escribirla y tocar "Buscar Dir." o usar "GPS".</small>
+  `;
+  const contenedorDestino = horaFinEl?.closest(".form-group") || horaFinEl?.parentElement;
+  if (contenedorDestino && contenedorDestino.parentElement === formCierre) {
+    contenedorDestino.insertAdjacentElement("afterend", grupo);
+  } else {
+    formCierre.prepend(grupo);
+  }
+}
 function initEventListenersHoras() {
+  asegurarCampoDireccionCierre();
   const acordeon = document.getElementById("acordeon-apertura-jornada");
   if (acordeon) {
     acordeon.addEventListener("toggle", () => {
@@ -2790,6 +2634,10 @@ function initEventListenersHoras() {
       refrescarSelloFinJornada();
     });
   }
+  const dirFinInput = document.getElementById("jornada-direccion-fin");
+  if (dirFinInput) {
+    dirFinInput.addEventListener("change", refrescarSelloFinJornada);
+  }
   const formInicio = document.getElementById("form-inicio-jornada");
   if (formInicio) {
     formInicio.addEventListener("submit", (e) => {
@@ -2799,16 +2647,15 @@ function initEventListenersHoras() {
   }
   const formCierre = document.getElementById("form-cierre-jornada");
   if (formCierre) {
-    formCierre.addEventListener("submit", (e) => {
+    formCierre.addEventListener("submit", async (e) => {
       e.preventDefault();
-      guardarCierreJornada();
+      await guardarCierreJornada();
     });
   }
   const btnCamNov = document.getElementById("btn-camara-nov");
   if (btnCamNov) btnCamNov.addEventListener("click", () => document.getElementById("input-camara-nov").click());
   const btnGalNov = document.getElementById("btn-galeria-nov");
   if (btnGalNov) btnGalNov.addEventListener("click", () => document.getElementById("input-galeria-nov").click());
-
   const inCamNov = document.getElementById("input-camara-nov");
   if (inCamNov) {
     inCamNov.addEventListener("change", (e) => {
@@ -2824,7 +2671,6 @@ function initEventListenersHoras() {
     });
   }
 }
-
 function obtenerUltimaJornadaAbiertaUsuario() {
   const user = JSON.parse(localStorage.getItem("usuario_activo"));
   if (!user) return null;
@@ -2836,7 +2682,6 @@ function obtenerUltimaJornadaAbiertaUsuario() {
   }
   return abiertas.length ? abiertas[abiertas.length - 1] : null;
 }
-
 function actualizarTituloAcordeonDia() {
   const titulo = document.getElementById("titulo-acordeon-dia");
   const btnElim = document.getElementById("btn-eliminar-apertura-activa");
@@ -2845,7 +2690,6 @@ function actualizarTituloAcordeonDia() {
   titulo.innerText = abierta ? "1. Abrir Jornada de Trabajo (Jornada abierta)" : "1. Abrir Jornada de Trabajo";
   if (btnElim) btnElim.style.display = abierta ? "inline-block" : "none";
 }
-
 function eliminarJornadaActivaDesdeAcordeon() {
   const abierta = obtenerUltimaJornadaAbiertaUsuario();
   if (!abierta) {
@@ -2868,23 +2712,85 @@ function eliminarJornadaActivaDesdeAcordeon() {
   }
   eliminarJornadaPorId(abierta.id);
 }
-
-function capturarGPSJornada(inputId) {
+function formatearDireccionLegible(addr = {}, displayName = "") {
+  const via = addr.road || addr.pedestrian || addr.path || addr.street || "";
+  const numero = addr.house_number ? ` #${addr.house_number}` : "";
+  const barrio = addr.suburb || addr.neighbourhood || addr.quarter || "";
+  const ciudad = addr.city || addr.town || addr.village || addr.municipality || "Pereira";
+  const depto = addr.state || "Risaralda";
+  const partes = [
+    via ? `${via}${numero}` : "",
+    barrio,
+    ciudad,
+    depto
+  ].filter(Boolean);
+  if (partes.length >= 2) return partes.join(", ");
+  if (displayName) {
+    return displayName.split(",").slice(0, 4).map((p) => p.trim()).filter(Boolean).join(", ");
+  }
+  return "Pereira, Risaralda";
+}
+async function buscarDireccionEnCampo(inputId) {
   const input = document.getElementById(inputId);
-  if (!navigator.geolocation) {
-    input.value = "Pereira, Risaralda (GPS N/A)";
+  if (!input) return;
+  const texto = input.value.trim();
+  if (!texto) {
+    alert("Escribe una dirección o referencia para buscarla.");
     return;
   }
-  input.value = "Obteniendo ubicación...";
+  const anterior = texto;
+  input.value = "Buscando dirección...";
+  try {
+    const consulta = encodeURIComponent(
+      /pereira|risaralda|colombia/i.test(texto) ? texto : `${texto}, Pereira, Risaralda, Colombia`
+    );
+    const resp = await fetch(
+      `https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=1&q=${consulta}`,
+      { headers: { Accept: "application/json" } }
+    );
+    if (!resp.ok) throw new Error("Error consultando dirección");
+    const resultados = await resp.json();
+    if (Array.isArray(resultados) && resultados.length > 0) {
+      input.value = formatearDireccionLegible(resultados[0].address, resultados[0].display_name);
+    } else {
+      input.value = anterior;
+      alert("No se encontró una coincidencia exacta; se conservó la dirección escrita.");
+    }
+  } catch {
+    input.value = anterior;
+  }
+  if (inputId === "jornada-direccion-fin") refrescarSelloFinJornada();
+}
+function capturarGPSJornada(inputId) {
+  const input = document.getElementById(inputId);
+  if (!input) return;
+  if (!navigator.geolocation) {
+    input.value = "Pereira, Risaralda";
+    return;
+  }
+  input.value = "Consultando dirección actual...";
   navigator.geolocation.getCurrentPosition(
-    (pos) => {
-      input.value = `${pos.coords.latitude.toFixed(5)}, ${pos.coords.longitude.toFixed(5)}`;
+    async (pos) => {
+      const { latitude, longitude } = pos.coords;
+      try {
+        const resp = await fetch(
+          `https://nominatim.openstreetmap.org/reverse?format=jsonv2&addressdetails=1&lat=${encodeURIComponent(latitude)}&lon=${encodeURIComponent(longitude)}`,
+          { headers: { Accept: "application/json" } }
+        );
+        if (!resp.ok) throw new Error("Sin respuesta de geocodificación");
+        const data = await resp.json();
+        input.value = formatearDireccionLegible(data.address, data.display_name);
+      } catch {
+        input.value = "Pereira, Risaralda";
+      }
+      if (inputId === "jornada-direccion-fin") refrescarSelloFinJornada();
     },
-    () => { input.value = "Pereira, Risaralda"; },
-    { enableHighAccuracy: true, timeout: 7000 }
+    () => {
+      input.value = "Pereira, Risaralda";
+    },
+    { enableHighAccuracy: true, timeout: 8000 }
   );
 }
-
 function estamparFotoJornada(file, canvasId, lineasTexto, callback) {
   if (!file) return;
   const reader = new FileReader();
@@ -2900,13 +2806,11 @@ function estamparFotoJornada(file, canvasId, lineasTexto, callback) {
       canvas.height = Math.round(img.height * scale);
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-
       const fontSize = Math.max(18, Math.round(canvas.width * 0.032));
       const lineHeight = Math.round(fontSize * 1.35);
       const paddingY = Math.max(12, Math.round(fontSize * 0.65));
       const paddingX = Math.max(14, Math.round(fontSize * 0.75));
       const altoBanner = paddingY * 2 + lineasTexto.length * lineHeight;
-
       ctx.fillStyle = "rgba(4, 11, 93, 0.92)";
       ctx.fillRect(0, canvas.height - altoBanner, canvas.width, altoBanner);
       ctx.fillStyle = "#BF956E";
@@ -2924,7 +2828,6 @@ function estamparFotoJornada(file, canvasId, lineasTexto, callback) {
   };
   reader.readAsDataURL(file);
 }
-
 function refrescarSelloInicioJornada() {
   const file = document.getElementById("foto-inicio-file").files[0];
   if (!file) return;
@@ -2939,21 +2842,20 @@ function refrescarSelloInicioJornada() {
     `Ubicación: ${dir}`
   ], (url) => { fotoInicioStamped = url; });
 }
-
 function refrescarSelloFinJornada() {
   const file = document.getElementById("foto-fin-file").files[0];
   const dbJornadas = JSON.parse(localStorage.getItem("ayax_jornadas_db") || "[]");
   const jActiva = dbJornadas.find((j) => j.id === document.getElementById("cierre-jornada-id").value);
   if (!file || !jActiva) return;
   const horaFin = document.getElementById("jornada-hora-fin").value || horaActualHHMM();
+  const dirFin = (document.getElementById("jornada-direccion-fin")?.value || "").trim() || jActiva.direccion;
   estamparFotoJornada(file, "canvas-fin-preview", [
     "AYAX GRÚAS · CIERRE DE DÍA",
     `Cliente: ${jActiva.cliente}`,
     `Fecha: ${formatearFechaDDMMAAAA(jActiva.fecha)} | Hora Fin: ${horaFin}`,
-    `Ubicación: ${jActiva.direccion}`
+    `Ubicación Cierre: ${dirFin}`
   ], (url) => { fotoFinStamped = url; });
 }
-
 function guardarAperturaJornada() {
   const user = JSON.parse(localStorage.getItem("usuario_activo"));
   const fecha = document.getElementById("jornada-fecha").value.trim();
@@ -2961,12 +2863,10 @@ function guardarAperturaJornada() {
   const direccion = document.getElementById("jornada-direccion").value.trim();
   const horaInicio = document.getElementById("jornada-hora-inicio").value.trim() || horaActualHHMM();
   const fileInicio = document.getElementById("foto-inicio-file").files[0];
-
   if (!user || !fecha || !cliente || !direccion || !fileInicio) {
     alert("Por favor complete los campos obligatorios y adjunte la foto de inicio.");
     return;
   }
-
   const finalizarApertura = (imgDataUrl) => {
     const nuevaId = "jrn-" + Date.now();
     const dbJornadas = JSON.parse(localStorage.getItem("ayax_jornadas_db") || "[]");
@@ -2979,6 +2879,7 @@ function guardarAperturaJornada() {
       mesClave: obtenerClaveMes(fecha),
       cliente,
       direccion,
+      direccionFin: null,
       horaInicio,
       fotoInicio: imgDataUrl,
       estado: "abierta",
@@ -3007,7 +2908,6 @@ function guardarAperturaJornada() {
     if (acordeon) acordeon.open = false;
     renderVistaJornada();
   };
-
   if (fotoInicioStamped) {
     finalizarApertura(fotoInicioStamped);
   } else {
@@ -3024,12 +2924,11 @@ function guardarAperturaJornada() {
     );
   }
 }
-
 function renderVistaJornada() {
+  asegurarCampoDireccionCierre();
   actualizarTituloAcordeonDia();
   renderJornadasAbiertas();
 }
-
 function renderJornadasAbiertas() {
   const user = JSON.parse(localStorage.getItem("usuario_activo"));
   const cont = document.getElementById("lista-jornadas-abiertas");
@@ -3054,8 +2953,8 @@ function renderJornadasAbiertas() {
     </div>
   `).join("");
 }
-
 function abrirCierreJornada(id) {
+  asegurarCampoDireccionCierre();
   const dbJornadas = JSON.parse(localStorage.getItem("ayax_jornadas_db") || "[]");
   const j = dbJornadas.find((item) => item.id === id);
   if (!j) return;
@@ -3063,6 +2962,8 @@ function abrirCierreJornada(id) {
   fotosNovedadesStamped = [];
   document.getElementById("cierre-jornada-id").value = j.id;
   document.getElementById("cierre-resumen-txt").innerText = `${j.cliente} | Fecha: ${formatearFechaDDMMAAAA(j.fecha)} | Entrada: ${j.horaInicio}`;
+  const dirFinInput = document.getElementById("jornada-direccion-fin");
+  if (dirFinInput) dirFinInput.value = j.direccionFin || j.direccion || "";
   document.getElementById("foto-fin-file").value = "";
   document.getElementById("jornada-hora-fin").value = "";
   document.getElementById("hora-fin-badge").innerText = "";
@@ -3079,11 +2980,9 @@ function abrirCierreJornada(id) {
   document.getElementById("panel-cierre-jornada").classList.remove("hidden");
   document.getElementById("panel-cierre-jornada").scrollIntoView({ behavior: "smooth" });
 }
-
 function cancelarCierreJornada() {
   document.getElementById("panel-cierre-jornada").classList.add("hidden");
 }
-
 function procesarArchivosNovedad(fileList) {
   const dbJornadas = JSON.parse(localStorage.getItem("ayax_jornadas_db") || "[]");
   const j = dbJornadas.find((item) => item.id === document.getElementById("cierre-jornada-id").value);
@@ -3097,7 +2996,6 @@ function procesarArchivosNovedad(fileList) {
     });
   });
 }
-
 function renderThumbsNovedades() {
   const cont = document.getElementById("galeria-novedades-thumbs");
   if (!cont) return;
@@ -3108,54 +3006,33 @@ function renderThumbsNovedades() {
     </div>
   `).join("");
 }
-
 function quitarThumbNovedad(fotoId) {
   fotosNovedadesStamped = fotosNovedadesStamped.filter((f) => f.id !== fotoId);
   renderThumbsNovedades();
 }
-
-function guardarCierreJornada() {
+async function guardarCierreJornada() {
+  asegurarCampoDireccionCierre();
   const id = document.getElementById("cierre-jornada-id").value.trim();
   const horaFin = document.getElementById("jornada-hora-fin").value.trim() || horaActualHHMM();
+  const dirFinInput = document.getElementById("jornada-direccion-fin");
   const fileFin = document.getElementById("foto-fin-file").files[0];
-
   if (!id || !fileFin) {
     alert("Debes adjuntar la foto de finalización.");
     return;
   }
-
   const dbJornadas = JSON.parse(localStorage.getItem("ayax_jornadas_db") || "[]");
   const idx = dbJornadas.findIndex((j) => j.id === id);
   if (idx === -1) return;
-
-  const finalizarCierre = (imgFinUrl) => {
-    const j = dbJornadas[idx];
-    const almuerzoMin = 0; // Sin descuento de descanso en esta fase
-    j.horaFin = horaFin;
-    j.fotoFin = imgFinUrl;
-    j.almuerzoMin = almuerzoMin;
-    j.observaciones = document.getElementById("jornada-observaciones").value.trim();
-    j.fotosNovedades = fotosNovedadesStamped.map((f) => f.url);
-    j.mesClave = obtenerClaveMes(j.fecha);
-    j.estado = "cerrada";
-    j.calculo = calcularJornadaLaboral(j.fecha, j.horaInicio, horaFin, almuerzoMin, j.salario);
-    dbJornadas[idx] = j;
-    localStorage.setItem("ayax_jornadas_db", JSON.stringify(dbJornadas));
-    guardarJornadaEnNube(j);
-    if (ultimaJornadaAbiertaId === id) {
-      ultimaJornadaAbiertaId = null;
+  const direccionFin = (dirFinInput?.value || "").trim() || dbJornadas[idx].direccion || "Pereira, Risaralda";
+  if (!direccionFin) {
+    alert("Debes indicar la dirección donde terminó la jornada.");
+    return;
+  }
+  const obtenerImagenFinStamped = () => new Promise((resolve) => {
+    if (fotoFinStamped) {
+      resolve(fotoFinStamped);
+      return;
     }
-    document.getElementById("panel-cierre-jornada").classList.add("hidden");
-    document.getElementById("form-cierre-jornada").reset();
-    fotosNovedadesStamped = [];
-    renderThumbsNovedades();
-    renderVistaJornada();
-    switchTab("diasRegistrados");
-  };
-
-  if (fotoFinStamped) {
-    finalizarCierre(fotoFinStamped);
-  } else {
     const jActiva = dbJornadas[idx];
     estamparFotoJornada(
       fileFin,
@@ -3164,33 +3041,72 @@ function guardarCierreJornada() {
         "AYAX GRÚAS · CIERRE DE DÍA",
         `Cliente: ${jActiva.cliente}`,
         `Fecha: ${formatearFechaDDMMAAAA(jActiva.fecha)} | Hora Fin: ${horaFin}`,
-        `Ubicación: ${jActiva.direccion}`
+        `Ubicación Cierre: ${direccionFin}`
       ],
-      finalizarCierre
+      (url) => resolve(url)
     );
+  });
+  const imgFinUrl = await obtenerImagenFinStamped();
+  const almuerzoRaw = parseFloat(document.getElementById("jornada-almuerzo-min")?.value ?? "0");
+  const almuerzoMin = Number.isFinite(almuerzoRaw) && almuerzoRaw > 0 ? almuerzoRaw : 0;
+  const j = { ...dbJornadas[idx] };
+  j.horaFin = horaFin;
+  j.direccionFin = direccionFin;
+  j.fotoFin = imgFinUrl;
+  j.almuerzoMin = almuerzoMin;
+  j.observaciones = document.getElementById("jornada-observaciones").value.trim();
+  j.fotosNovedades = fotosNovedadesStamped.map((f) => f.url);
+  j.mesClave = obtenerClaveMes(j.fecha);
+  j.estado = "cerrada";
+  j.calculo = calcularJornadaLaboral(j.fecha, j.horaInicio, horaFin, almuerzoMin, j.salario);
+  dbJornadas[idx] = j;
+  localStorage.setItem("ayax_jornadas_db", JSON.stringify(dbJornadas));
+  await guardarJornadaEnNube(j);
+  const actualizadaLocal = JSON.parse(localStorage.getItem("ayax_jornadas_db") || "[]").find((item) => String(item.id) === String(id)) || j;
+  if (!esUrlRemotaDrive(actualizadaLocal.fotoFin)) {
+    alert("⚠️ La jornada quedó guardada, pero la foto de cierre no alcanzó a subir a Google Drive en este momento. Se reintentará automáticamente al tener conexión; por ahora se conserva localmente.");
   }
+  if (ultimaJornadaAbiertaId === id) {
+    ultimaJornadaAbiertaId = null;
+  }
+  fotoFinStamped = "";
+  document.getElementById("panel-cierre-jornada").classList.add("hidden");
+  document.getElementById("form-cierre-jornada").reset();
+  fotosNovedadesStamped = [];
+  renderThumbsNovedades();
+  renderVistaJornada();
+  switchTab("diasRegistrados");
 }
-
 function renderTarjetaDiaCerrado(j) {
+  const usuarioActivo = JSON.parse(localStorage.getItem("usuario_activo") || "null");
+  const ocultarDinero = esUsuarioOperarioHoras(usuarioActivo);
   const c = normalizarCalculoJornada(j, j.calculo || {});
   const fechaBonita = formatearFechaDDMMAAAA(j.fecha);
   const fotoInicioUrl = normalizarUrlMedia(j.fotoInicio);
   const fotoFinUrl = normalizarUrlMedia(j.fotoFin);
   const tieneInicio = esUrlImagenValida(fotoInicioUrl);
   const tieneFin = esUrlImagenValida(fotoFinUrl);
+  const dirCierre = j.direccionFin || j.direccion || "No registrada";
   const fotosHtml = `
     <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px;">
       ${tieneInicio ? `<div style="border: 1px solid #cbd5e1; border-radius: 6px; padding: 4px; background: #fff;"><div style="font-size: 0.72rem; font-weight: 700; color: #040B5D; margin-bottom: 4px;">Foto Inicio</div><img src="${fotoInicioUrl}" alt="Inicio" style="width: 100%; height: auto; border-radius: 4px; display: block;"></div>` : ""}
       ${tieneFin ? `<div style="border: 1px solid #cbd5e1; border-radius: 6px; padding: 4px; background: #fff;"><div style="font-size: 0.72rem; font-weight: 700; color: #c2410c; margin-bottom: 4px;">Foto Cierre</div><img src="${fotoFinUrl}" alt="Cierre" style="width: 100%; height: auto; border-radius: 4px; display: block;"></div>` : ""}
     </div>
   `;
-
+  const resumenHorasHtml = ocultarDinero
+    ? `<strong>Horas netas:</strong> ${c.horasNetas ?? 0} h ·
+       <strong>H. Extras:</strong> ${c.totalHorasExtras ?? 0} h ·
+       <strong>Recargos:</strong> ${c.totalHorasRecargos ?? 0} h`
+    : `<strong>Horas netas:</strong> ${c.horasNetas ?? 0} h ·
+       <strong>Total H. Extras:</strong> ${c.totalHorasExtras ?? 0} h ·
+       <strong>Total Recargos:</strong> ${c.totalHorasRecargos ?? 0} h ·
+       <strong>A Pagar:</strong> $${(c.valorPagar ?? 0).toLocaleString("es-CO")}`;
   return `
     <details class="card" style="margin-bottom: 8px; padding: 10px 12px; border-left: 4px solid #27ae60;">
       <summary style="cursor: pointer; list-style: none; display: flex; justify-content: space-between; align-items: center; gap: 8px;">
         <div>
           <strong style="color: #040B5D;">Día: ${fechaBonita}</strong>
-          <span class="muted" style="font-size: 0.8rem;"> · ${j.cliente}</span>
+          <span class="muted" style="font-size: 0.8rem;"> · ${j.cliente} · ${c.horasNetas ?? 0} h</span>
         </div>
         <div style="display: flex; align-items: center; gap: 8px;">
           <span class="flecha-acordeon" style="font-size: 0.85rem; color: #040B5D;">▾</span>
@@ -3200,21 +3116,18 @@ function renderTarjetaDiaCerrado(j) {
       <div style="margin-top: 10px; padding-top: 10px; border-top: 1px solid #e2e8f0; font-size: 0.8rem;">
         <p style="margin-bottom: 4px;"><strong>Fecha:</strong> ${fechaBonita}</p>
         <p style="margin-bottom: 4px;"><strong>Cliente:</strong> ${j.cliente}</p>
-        <p style="margin-bottom: 4px;"><strong>Ubicación:</strong> ${j.direccion}</p>
-        <p style="margin-bottom: 4px;"><strong>Horario:</strong> ${j.horaInicio} a ${j.horaFin} · <strong>Descanso/Almuerzo:</strong> ${j.almuerzoMin ?? 0} min</p>
+        <p style="margin-bottom: 4px;"><strong>Ubicación Inicio:</strong> ${j.direccion}</p>
+        <p style="margin-bottom: 4px;"><strong>Ubicación Cierre:</strong> ${dirCierre}</p>
+        <p style="margin-bottom: 4px;"><strong>Horario:</strong> ${j.horaInicio} a ${j.horaFin} · <strong>Almuerzo/Descanso:</strong> ${j.almuerzoMin ?? 0} min</p>
         <p style="margin-bottom: 6px;"><strong>Observaciones:</strong> ${j.observaciones || "Ninguna"}</p>
         <div style="background: #f8fafc; padding: 8px; border-radius: 6px; margin-bottom: 6px;">
-          <strong>Horas netas:</strong> ${c.horasNetas ?? 0} h ·
-          <strong>Total H. Extras:</strong> ${c.totalHorasExtras ?? 0} h ·
-          <strong>Total Recargos:</strong> ${c.totalHorasRecargos ?? 0} h ·
-          <strong>A Pagar:</strong> $${(c.valorPagar ?? 0).toLocaleString("es-CO")}
+          ${resumenHorasHtml}
         </div>
         ${fotosHtml}
       </div>
     </details>
   `;
 }
-
 function renderListaDiasRegistrados() {
   const user = JSON.parse(localStorage.getItem("usuario_activo"));
   const cont = document.getElementById("lista-dias-registrados-mes");
@@ -3230,40 +3143,40 @@ function renderListaDiasRegistrados() {
     .filter((j) => j.estado === "cerrada" && j.empleadoId === user.phone && (j.mesClave || obtenerClaveMes(j.fecha)) === mesActual)
     .filter((j) => !fechaFiltro || j.fecha === fechaFiltro)
     .sort((a, b) => b.fecha.localeCompare(a.fecha));
-
   if (!diasMes.length) {
     cont.innerHTML = `<p class="empty-msg">${fechaFiltro ? "No hay registros para esa fecha." : "No hay días cerrados registrados en este mes."}</p>`;
     return;
   }
   cont.innerHTML = diasMes.map(renderTarjetaDiaCerrado).join("");
 }
-
 function renderCarpetasHistorial() {
   const user = JSON.parse(localStorage.getItem("usuario_activo"));
   const cont = document.getElementById("carpetas-historial-meses");
   if (!cont || !user) return;
+  const ocultarDinero = esUsuarioOperarioHoras(user);
   const fechaFiltro = document.getElementById("filtro-fecha-historial")?.value || "";
   const dbJornadas = JSON.parse(localStorage.getItem("ayax_jornadas_db") || "[]");
   const cerradas = dbJornadas
     .filter((j) => j.estado === "cerrada" && j.empleadoId === user.phone)
     .filter((j) => !fechaFiltro || j.fecha === fechaFiltro)
     .sort((a, b) => b.fecha.localeCompare(a.fecha));
-
   if (!cerradas.length) {
     cont.innerHTML = `<p class="empty-msg">${fechaFiltro ? "No hay registros en el historial para esa fecha." : "Aún no hay carpetas mensuales en el historial."}</p>`;
     return;
   }
-
   const gruposPorMes = {};
   cerradas.forEach((j) => {
     const clave = j.mesClave || obtenerClaveMes(j.fecha);
     if (!gruposPorMes[clave]) gruposPorMes[clave] = [];
     gruposPorMes[clave].push(j);
   });
-
   const mesesOrdenados = Object.keys(gruposPorMes).sort((a, b) => b.localeCompare(a));
   cont.innerHTML = mesesOrdenados.map((clave) => {
     const lista = gruposPorMes[clave];
+    const totalHorasNetas = lista.reduce((acc, item) => {
+      const calcNorm = normalizarCalculoJornada(item, item.calculo);
+      return acc + (calcNorm.horasNetas || 0);
+    }, 0);
     const totalHoras = lista.reduce((acc, item) => {
       const calcNorm = normalizarCalculoJornada(item, item.calculo);
       return acc + (calcNorm.totalHorasConceptos || 0);
@@ -3272,12 +3185,15 @@ function renderCarpetasHistorial() {
       const calcNorm = normalizarCalculoJornada(item, item.calculo);
       return acc + (calcNorm.valorPagar || 0);
     }, 0);
+    const badgeResumen = ocultarDinero
+      ? `<span style="font-size: 0.8rem; color: #040B5D;">${totalHorasNetas.toFixed(2)}h netas · ${totalHoras.toFixed(2)}h ext/rec</span>`
+      : `<span style="font-size: 0.8rem; color: #27ae60;">$${totalValor.toLocaleString("es-CO")} · ${totalHoras.toFixed(2)}h</span>`;
     const debeAbrirCarpeta = Boolean(fechaFiltro);
     return `
       <details class="card" ${debeAbrirCarpeta ? "open" : ""} style="margin-bottom: 10px; border: 1px solid #cbd5e1;">
         <summary style="cursor: pointer; font-weight: 700; color: #040B5D; list-style: none; display: flex; justify-content: space-between; align-items: center;">
           <span>📁 ${formatearNombreMes(clave)} (${lista.length} día${lista.length === 1 ? "" : "s"}) <span class="flecha-acordeon">▾</span></span>
-          <span style="font-size: 0.8rem; color: #27ae60;">$${totalValor.toLocaleString("es-CO")} · ${totalHoras.toFixed(2)}h</span>
+          ${badgeResumen}
         </summary>
         <div class="stack" style="margin-top: 10px;">
           ${lista.map(renderTarjetaDiaCerrado).join("")}
@@ -3286,7 +3202,6 @@ function renderCarpetasHistorial() {
     `;
   }).join("");
 }
-
 function limpiarFiltroCalendario(inputId, fnRenderName) {
   const input = document.getElementById(inputId);
   if (input) input.value = "";
@@ -3294,7 +3209,6 @@ function limpiarFiltroCalendario(inputId, fnRenderName) {
     window[fnRenderName]();
   }
 }
-
 async function eliminarJornadaPorId(id) {
   if (!confirm("¿Deseas eliminar este registro?")) return;
   const dbJornadas = JSON.parse(localStorage.getItem("ayax_jornadas_db") || "[]");
@@ -3319,9 +3233,8 @@ async function eliminarJornadaPorId(id) {
   renderCarpetasHistorial();
   renderReporteContabilidad();
 }
-
 // ==========================================
-// CÁLCULO DE EXTRAS Y RECARGOS (COLOMBIA — 42h/SEM)
+// CÁLCULO DE EXTRAS Y RECARGOS (COLOMBIA — 42h/SEM: L-J 8.5h, V 8h)
 // ==========================================
 function normalizarCalculoJornada(jornada, calculoRaw) {
   const base = calculoRaw || {};
@@ -3356,8 +3269,7 @@ function normalizarCalculoJornada(jornada, calculoRaw) {
     totalHorasConceptos: Number((extras + recargos).toFixed(2))
   };
 }
-
-function calcularJornadaLaboral(fechaStr, horaInicioStr, horaFinStr, _almuerzoMinutos, salarioMensual) {
+function calcularJornadaLaboral(fechaStr, horaInicioStr, horaFinStr, almuerzoMinutos, salarioMensual) {
   const [y, m, d] = String(fechaStr || "").split("-").map(Number);
   const [hI, minI] = String(horaInicioStr || "00:00").split(":").map(Number);
   const [hF, minF] = String(horaFinStr || "00:00").split(":").map(Number);
@@ -3367,13 +3279,17 @@ function calcularJornadaLaboral(fechaStr, horaInicioStr, horaFinStr, _almuerzoMi
     fin.setDate(fin.getDate() + 1);
   }
   const diaSemanaInicio = inicio.getDay();
+  // Lunes (1) a Jueves (4): 8.5h | Viernes (5): 8.0h | Sábado (6): 8.5h | Domingo (0): 0.0h
   let jornadaOrdinariaDia = 8.5;
   if (diaSemanaInicio === 5) jornadaOrdinariaDia = 8.0;
-  if (diaSemanaInicio === 6) jornadaOrdinariaDia = 8.5;
   if (diaSemanaInicio === 0) jornadaOrdinariaDia = 0.0;
 
   const totalBrutoHoras = Math.max(0, (fin - inicio) / (1000 * 60 * 60));
-  const horasNetas = totalBrutoHoras;
+  const descansoMinVal = Number(almuerzoMinutos);
+  const descansoMinutos = Number.isFinite(descansoMinVal) && descansoMinVal > 0 ? descansoMinVal : 0;
+  const descansoHoras = Math.min(totalBrutoHoras, descansoMinutos / 60);
+  const horasNetas = Math.max(0, totalBrutoHoras - descansoHoras);
+
   const festivosSet =
     typeof FESTIVOS_COLOMBIA !== "undefined" && FESTIVOS_COLOMBIA ? FESTIVOS_COLOMBIA : new Set();
 
@@ -3384,11 +3300,18 @@ function calcularJornadaLaboral(fechaStr, horaInicioStr, horaFinStr, _almuerzoMi
   let recNoctDom = 0;
   let hedDominical = 0;
   let henDominical = 0;
-  let horasAcumuladas = 0;
 
+  // Descontamos el descanso al final del turno para conservar las horas netas reales laboradas
+  const minutosTotales = Math.max(0, Math.round((fin - inicio) / (1000 * 60)));
+  const minutosDescanso = Math.min(minutosTotales, Math.round(descansoMinutos));
+  const minutosEfectivos = Math.max(0, minutosTotales - minutosDescanso);
+
+  let horasEfectivasAcumuladas = 0;
+  let minutosProcesados = 0;
   const pasoMs = 60 * 1000;
   let cursor = new Date(inicio);
-  while (cursor < fin) {
+
+  while (cursor < fin && minutosProcesados < minutosEfectivos) {
     const siguiente = new Date(Math.min(cursor.getTime() + pasoMs, fin.getTime()));
     const duracionMin = (siguiente - cursor) / (1000 * 60);
     const duracionHoras = duracionMin / 60;
@@ -3400,7 +3323,7 @@ function calcularJornadaLaboral(fechaStr, horaInicioStr, horaFinStr, _almuerzoMi
     const esDomFest = diaSemanaCursor === 0 || festivosSet.has(fechaCursorStr);
     const horaDecimal = cursor.getHours() + cursor.getMinutes() / 60;
     const esNocturna = horaDecimal >= 19 || horaDecimal < 6;
-    const superaJornada = horasAcumuladas + 1e-9 >= jornadaOrdinariaDia;
+    const superaJornada = horasEfectivasAcumuladas + 1e-9 >= jornadaOrdinariaDia;
 
     if (esDomFest) {
       if (!superaJornada) {
@@ -3418,7 +3341,9 @@ function calcularJornadaLaboral(fechaStr, horaInicioStr, horaFinStr, _almuerzoMi
         recNocturno += duracionHoras;
       }
     }
-    horasAcumuladas += duracionHoras;
+
+    horasEfectivasAcumuladas += duracionHoras;
+    minutosProcesados += duracionMin;
     cursor = siguiente;
   }
 
@@ -3434,7 +3359,6 @@ function calcularJornadaLaboral(fechaStr, horaInicioStr, horaFinStr, _almuerzoMi
     recNoctDom * valorHoraOrd * 1.25 +
     hedDominical * valorHoraOrd * 1.25 +
     henDominical * valorHoraOrd * 1.75;
-
   const totalHorasExtras = Number((heDiurna + heNocturna + hedDominical + henDominical).toFixed(2));
   const totalHorasRecargos = Number((recNocturno + recDominical + recNoctDom).toFixed(2));
   const totalHorasConceptos = Number((totalHorasExtras + totalHorasRecargos).toFixed(2));
@@ -3442,7 +3366,7 @@ function calcularJornadaLaboral(fechaStr, horaInicioStr, horaFinStr, _almuerzoMi
   return {
     esDomingoOFestivo: diaSemanaInicio === 0 || festivosSet.has(fechaStr),
     jornadaOrdinariaDia,
-    descansoMinutos: 0,
+    descansoMinutos: minutosDescanso,
     horasNetas: Number(horasNetas.toFixed(2)),
     heDiurna: Number(heDiurna.toFixed(2)),
     heNocturna: Number(heNocturna.toFixed(2)),
@@ -3457,7 +3381,6 @@ function calcularJornadaLaboral(fechaStr, horaInicioStr, horaFinStr, _almuerzoMi
     valorPagar: Math.round(valorExtrasYRecargos)
   };
 }
-
 // ==========================================
 // MÓDULO CONTABILIDAD (REPORTE DE HORARIOS CUMPLIDOS Y NÓMINA)
 // ==========================================
@@ -3472,7 +3395,6 @@ function renderReporteContabilidad() {
   const fechaFin = document.getElementById("filtro-fecha-fin-conta")?.value || "";
   const tipoReporte = document.getElementById("tipo-reporte-conta")?.value || "horarios";
   ultimoReporteTipoConta = tipoReporte;
-
   const txtRango = document.getElementById("txt-rango-activo");
   if (txtRango) {
     let rangoStr = "Filtro activo: ";
@@ -3483,7 +3405,6 @@ function renderReporteContabilidad() {
     rangoStr += ` · Modo: ${tipoReporte === "horarios" ? "Horarios Cumplidos" : "Liquidación de Nómina"}`;
     txtRango.innerText = rangoStr;
   }
-
   const dbJornadas = JSON.parse(localStorage.getItem("ayax_jornadas_db") || "[]");
   const filtradas = dbJornadas.filter((j) => {
     if (j.estado !== "cerrada" || !j.calculo) return false;
@@ -3492,26 +3413,22 @@ function renderReporteContabilidad() {
     if (fechaFin && j.fecha > fechaFin) return false;
     return true;
   }).sort((a, b) => a.fecha.localeCompare(b.fecha));
-
   const porEmpleado = {};
   filtradas.forEach((j) => {
     if (!porEmpleado[j.empleadoId]) porEmpleado[j.empleadoId] = { nombre: j.empleadoNombre, filas: [] };
     porEmpleado[j.empleadoId].filas.push(j);
   });
-
   const thead = document.getElementById("thead-contabilidad");
   const tbody = document.getElementById("tbody-contabilidad");
   const tfoot = document.getElementById("tfoot-contabilidad");
   if (!thead || !tbody || !tfoot) return;
   tbody.innerHTML = "";
   ultimoReporteFilasConta = [];
-
   let totalJornadasGlobal = 0;
   let totalHorasNetasGlobal = 0;
   let totalExtrasGlobal = 0;
   let totalRecargosGlobal = 0;
   let totalPagarGlobal = 0;
-
   if (tipoReporte === "horarios") {
     thead.innerHTML = `
       <tr>
@@ -3528,7 +3445,6 @@ function renderReporteContabilidad() {
         <th>Auditoría</th>
       </tr>
     `;
-
     Object.values(porEmpleado).forEach((grupo) => {
       let subJornadas = 0, subHorasNetas = 0;
       grupo.filas.forEach((f) => {
@@ -3546,13 +3462,12 @@ function renderReporteContabilidad() {
           estadoTxt = `Parcial (${hNetas}h / ${jBase}h)`;
           estadoColor = "#d97706";
         }
-
         ultimoReporteFilasConta.push({
           tipo: "registro",
           fecha: f.fecha,
           empleado: f.empleadoNombre,
           cliente: f.cliente,
-          direccion: f.direccion,
+          direccion: f.direccionFin || f.direccion,
           horaInicio: f.horaInicio,
           horaFin: f.horaFin,
           almuerzoMin: f.almuerzoMin ?? 0,
@@ -3560,13 +3475,12 @@ function renderReporteContabilidad() {
           jornadaBase: jBase,
           estadoTxt
         });
-
         const tr = document.createElement("tr");
         tr.innerHTML = `
           <td>${f.fecha}</td>
           <td>${f.empleadoNombre}</td>
           <td>${f.cliente}</td>
-          <td>${f.direccion}</td>
+          <td>${f.direccionFin || f.direccion}</td>
           <td>${f.horaInicio}</td>
           <td>${f.horaFin}</td>
           <td>${f.almuerzoMin ?? 0} m</td>
@@ -3577,7 +3491,6 @@ function renderReporteContabilidad() {
         `;
         tbody.appendChild(tr);
       });
-
       totalJornadasGlobal += subJornadas;
       totalHorasNetasGlobal += subHorasNetas;
       ultimoReporteFilasConta.push({
@@ -3586,7 +3499,6 @@ function renderReporteContabilidad() {
         jornadas: subJornadas,
         horasNetas: Number(subHorasNetas.toFixed(2))
       });
-
       const trSub = document.createElement("tr");
       trSub.className = "subtotal-row";
       trSub.innerHTML = `
@@ -3596,7 +3508,6 @@ function renderReporteContabilidad() {
       `;
       tbody.appendChild(trSub);
     });
-
     tfoot.innerHTML = `
       <tr class="gran-total-row">
         <td colspan="7" style="text-align:right;">TOTAL GENERAL (${totalJornadasGlobal} jornadas):</td>
@@ -3628,7 +3539,6 @@ function renderReporteContabilidad() {
         <th>Valor a Pagar</th>
       </tr>
     `;
-
     Object.values(porEmpleado).forEach((grupo) => {
       let subExtras = 0, subRecargos = 0, subHoras = 0, subValor = 0;
       grupo.filas.forEach((f) => {
@@ -3641,13 +3551,12 @@ function renderReporteContabilidad() {
         subRecargos += hRecargos;
         subHoras += hTotal;
         subValor += valorFila;
-
         ultimoReporteFilasConta.push({
           tipo: "registro",
           fecha: f.fecha,
           empleado: f.empleadoNombre,
           cliente: f.cliente,
-          direccion: f.direccion,
+          direccion: f.direccionFin || f.direccion,
           horaInicio: f.horaInicio,
           horaFin: f.horaFin,
           almuerzoMin: f.almuerzoMin ?? 0,
@@ -3663,13 +3572,12 @@ function renderReporteContabilidad() {
           totalHoras: Number(hTotal.toFixed(2)),
           valorPagar: valorFila
         });
-
         const tr = document.createElement("tr");
         tr.innerHTML = `
           <td>${f.fecha}</td>
           <td>${f.empleadoNombre}</td>
           <td>${f.cliente}</td>
-          <td>${f.direccion}</td>
+          <td>${f.direccionFin || f.direccion}</td>
           <td>${f.horaInicio}</td>
           <td>${f.horaFin}</td>
           <td>${f.almuerzoMin ?? 0}m</td>
@@ -3688,7 +3596,6 @@ function renderReporteContabilidad() {
         `;
         tbody.appendChild(tr);
       });
-
       totalExtrasGlobal += subExtras;
       totalRecargosGlobal += subRecargos;
       totalPagarGlobal += subValor;
@@ -3700,7 +3607,6 @@ function renderReporteContabilidad() {
         totalHoras: Number(subHoras.toFixed(2)),
         valorPagar: Math.round(subValor)
       });
-
       const trSub = document.createElement("tr");
       trSub.className = "subtotal-row";
       trSub.innerHTML = `
@@ -3713,7 +3619,6 @@ function renderReporteContabilidad() {
       `;
       tbody.appendChild(trSub);
     });
-
     tfoot.innerHTML = `
       <tr class="gran-total-row">
         <td colspan="8" style="text-align:right;">TOTAL GENERAL EXTRAS/RECARGOS:</td>
@@ -3725,7 +3630,6 @@ function renderReporteContabilidad() {
       </tr>
     `;
   }
-
   const resumenBox = document.getElementById("resumen-dinamico-conta");
   if (resumenBox) {
     if (empFiltro !== "todos" && porEmpleado[empFiltro]) {
@@ -3750,12 +3654,10 @@ function renderReporteContabilidad() {
     }
   }
 }
-
 function exportarExcelContabilidad() {
   const tipoReporte = ultimoReporteTipoConta;
   let encabezados = [];
   let filasHtml = "";
-
   if (tipoReporte === "horarios") {
     encabezados = [
       "Fecha", "Empleado", "Cliente", "Dirección", "Hora Entrada", "Hora Salida",
@@ -3808,7 +3710,6 @@ function exportarExcelContabilidad() {
       }
     });
   }
-
   const htmlExcel = `
     <html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
     <head><meta charset="UTF-8"></head>
@@ -3819,7 +3720,6 @@ function exportarExcelContabilidad() {
       </table>
     </body>
     </html>`;
-
   const blob = new Blob([htmlExcel], { type: "application/vnd.ms-excel;charset=utf-8;" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
@@ -3830,15 +3730,15 @@ function exportarExcelContabilidad() {
   document.body.removeChild(a);
   URL.revokeObjectURL(url);
 }
-
 function abrirModalAuditoria(id) {
   const dbJornadas = JSON.parse(localStorage.getItem("ayax_jornadas_db") || "[]");
   const j = dbJornadas.find((item) => item.id === id);
   if (!j || !j.calculo) return;
+  const usuarioActivo = JSON.parse(localStorage.getItem("usuario_activo") || "null");
+  const ocultarDinero = esUsuarioOperarioHoras(usuarioActivo);
   const c = normalizarCalculoJornada(j, j.calculo);
   const valorPagar = Number(c.valorPagar || 0);
   document.getElementById("auditoria-titulo-txt").innerText = `Auditoría · ${j.empleadoNombre}`;
-
   const novValidas = Array.isArray(j.fotosNovedades)
     ? j.fotosNovedades.map(normalizarUrlMedia).filter(esUrlImagenValida)
     : [];
@@ -3851,35 +3751,43 @@ function abrirModalAuditoria(id) {
         </div>
       `).join("")}</div>`
     : `<p class="muted">Sin fotos adicionales de novedad.</p>`;
-
   const fotoInicioUrl = normalizarUrlMedia(j.fotoInicio);
   const fotoFinUrl = normalizarUrlMedia(j.fotoFin);
-
+  const estadoInicioDrive = esUrlRemotaDrive(fotoInicioUrl)
+    ? "Respaldada en Google Drive"
+    : "Pendiente de subir a Drive (guardada localmente)";
+  const estadoFinDrive = esUrlRemotaDrive(fotoFinUrl)
+    ? "Respaldada en Google Drive"
+    : "Pendiente de subir a Drive (guardada localmente)";
   const inicioCardHtml = esUrlImagenValida(fotoInicioUrl)
     ? `<div class="audit-photo-card">
         <strong>Foto de Inicio (Apertura)</strong>
         <img src="${fotoInicioUrl}" alt="Foto Inicio" onclick="abrirVisorFoto('Foto de Inicio · ${j.empleadoNombre}', this.src)">
-        <button type="button" class="btn-secondary-small" style="width: 100%; margin-top: 6px;" onclick="abrirVisorFoto('Foto de Inicio · ${j.empleadoNombre}', this.previousElementSibling.src)">🔍 Ver completa</button>
+        <small class="muted" style="display:block; margin-top:4px; font-size:0.72rem;">${estadoInicioDrive}</small>
+        <button type="button" class="btn-secondary-small" style="width: 100%; margin-top: 6px;" onclick="abrirVisorFoto('Foto de Inicio · ${j.empleadoNombre}', this.previousElementSibling.previousElementSibling.src)">🔍 Ver completa</button>
       </div>`
-    : `<div class="audit-photo-card"><strong>Foto de Inicio (Apertura)</strong><p class="muted" style="margin-top:8px;">Respaldada en Google Drive</p></div>`;
-
+    : `<div class="audit-photo-card"><strong>Foto de Inicio (Apertura)</strong><p class="muted" style="margin-top:8px;">${estadoInicioDrive}</p></div>`;
   const finCardHtml = esUrlImagenValida(fotoFinUrl)
     ? `<div class="audit-photo-card">
         <strong>Foto de Cierre (Finalización)</strong>
         <img src="${fotoFinUrl}" alt="Foto Fin" onclick="abrirVisorFoto('Foto de Cierre · ${j.empleadoNombre}', this.src)">
-        <button type="button" class="btn-secondary-small" style="width: 100%; margin-top: 6px;" onclick="abrirVisorFoto('Foto de Cierre · ${j.empleadoNombre}', this.previousElementSibling.src)">🔍 Ver completa</button>
+        <small class="muted" style="display:block; margin-top:4px; font-size:0.72rem;">${estadoFinDrive}</small>
+        <button type="button" class="btn-secondary-small" style="width: 100%; margin-top: 6px;" onclick="abrirVisorFoto('Foto de Cierre · ${j.empleadoNombre}', this.previousElementSibling.previousElementSibling.src)">🔍 Ver completa</button>
       </div>`
-    : `<div class="audit-photo-card"><strong>Foto de Cierre (Finalización)</strong><p class="muted" style="margin-top:8px;">Respaldada en Google Drive</p></div>`;
-
+    : `<div class="audit-photo-card"><strong>Foto de Cierre (Finalización)</strong><p class="muted" style="margin-top:8px;">${estadoFinDrive}</p></div>`;
+  const totalesLine = ocultarDinero
+    ? `<strong>Total H. Extras:</strong> ${c.totalHorasExtras ?? 0} h · <strong>Total Recargos:</strong> ${c.totalHorasRecargos ?? 0} h`
+    : `<strong>Total H. Extras:</strong> ${c.totalHorasExtras ?? 0} h · <strong>Total Recargos:</strong> ${c.totalHorasRecargos ?? 0} h · <strong>A Pagar:</strong> $${valorPagar.toLocaleString("es-CO")}`;
   document.getElementById("auditoria-body-content").innerHTML = `
     <div class="audit-summary">
       <strong>Cliente:</strong> ${j.cliente}<br>
-      <strong>Dirección:</strong> ${j.direccion}<br>
+      <strong>Dirección Inicio:</strong> ${j.direccion}<br>
+      <strong>Dirección Cierre:</strong> ${j.direccionFin || j.direccion || "No registrada"}<br>
       <strong>Tipo de Día:</strong> ${c.esDomingoOFestivo ? "Domingo / Festivo" : "Día Hábil"} (Jornada base: ${c.jornadaOrdinariaDia ?? 8.5}h)<br>
       <strong>Horario:</strong> ${j.horaInicio} a ${j.horaFin} | <strong>Almuerzo/Descanso:</strong> ${j.almuerzoMin ?? 0} min<br>
       <strong>Horas Netas Cumplidas:</strong> ${c.horasNetas ?? 0} h<br>
       <strong>Observaciones:</strong> ${j.observaciones || "Ninguna"}<br>
-      <strong>Total H. Extras:</strong> ${c.totalHorasExtras ?? 0} h · <strong>Total Recargos:</strong> ${c.totalHorasRecargos ?? 0} h · <strong>A Pagar:</strong> $${valorPagar.toLocaleString("es-CO")}
+      ${totalesLine}
     </div>
     <div class="audit-grid">
       ${inicioCardHtml}
@@ -3890,7 +3798,6 @@ function abrirModalAuditoria(id) {
   `;
   document.getElementById("modalAuditoriaConta").classList.remove("hidden");
 }
-
 function abrirVisorFoto(titulo, src) {
   const urlFinal = normalizarUrlMedia(src);
   if (!urlFinal) return;
@@ -3901,18 +3808,15 @@ function abrirVisorFoto(titulo, src) {
   if (imgEl) imgEl.src = urlFinal;
   if (modal) modal.classList.remove("hidden");
 }
-
 function cerrarVisorFoto() {
   const modal = document.getElementById("modalVisorFoto");
   const imgEl = document.getElementById("visor-foto-img");
   if (modal) modal.classList.add("hidden");
   if (imgEl) imgEl.src = "";
 }
-
 function cerrarModalAuditoria() {
   document.getElementById("modalAuditoriaConta").classList.add("hidden");
 }
-
 // ==========================================
 // RENDERIZADO DE TAREAS PENDIENTES (OPERARIO Y PROYECTOS)
 // ==========================================
@@ -3929,7 +3833,6 @@ function renderTasks() {
   const esAdmin = normalizarTexto(usuarioActivo?.role) === "admin";
   const nombreUsuario = normalizarTexto(usuarioActivo?.name);
   let countP = 0;
-
   savedTasks.forEach((task) => {
     const estado = task.estado || "pendiente";
     const asignadaAlUsuario = !task.operador || normalizarTexto(task.operador) === nombreUsuario || esAdmin;
@@ -3953,12 +3856,10 @@ function renderTasks() {
       containerPendientes.appendChild(card);
     }
   });
-
   const countPendElem = document.getElementById("countPendientes");
   if (countPendElem) countPendElem.innerText = countP;
   filterFinalized();
 }
-
 // ==========================================
 // PANEL EXCLUSIVO DE REDES (DANILO) - DESCARGA ZIP
 // ==========================================
@@ -3971,12 +3872,10 @@ function renderPanelRedesParaDanilo() {
   if (searchBox) searchBox.classList.add("hidden");
   containerFinalizadas.innerHTML = "";
   const savedTasks = JSON.parse(localStorage.getItem("ayax_tasks_db") || "[]");
-
   const headerNotice = document.createElement("div");
   headerNotice.style.cssText = "background: #e0f2fe; color: #0369a1; padding: 12px; border-radius: 6px; margin-bottom: 12px; font-weight: bold; border: 1px solid #bae6fd; font-size: 0.85rem;";
   headerNotice.innerHTML = `📥 Descargar fotos redes`;
   containerFinalizadas.appendChild(headerNotice);
-
   const tabsContainer = document.createElement("div");
   tabsContainer.style.cssText = "display: flex; gap: 8px; margin-bottom: 15px;";
   tabsContainer.innerHTML = `
@@ -3988,7 +3887,6 @@ function renderPanelRedesParaDanilo() {
     </button>
   `;
   containerFinalizadas.appendChild(tabsContainer);
-
   const tareasFiltradas = savedTasks.filter((task) => {
     let cantFotosTotal = 0;
     if (task.diasDetalle && task.diasDetalle.length > 0) {
@@ -3997,7 +3895,6 @@ function renderPanelRedesParaDanilo() {
     if (cantFotosTotal === 0) return false;
     return tabRedesActiva === "pendientes" ? !task.descargadoRedes : task.descargadoRedes === true;
   });
-
   if (tareasFiltradas.length === 0) {
     const emptyMsg = document.createElement("p");
     emptyMsg.className = "empty-msg";
@@ -4009,7 +3906,6 @@ function renderPanelRedesParaDanilo() {
     containerFinalizadas.appendChild(emptyMsg);
     return;
   }
-
   tareasFiltradas.forEach((task) => {
     const cantFotosTotal = task.diasDetalle.reduce((acc, d) => acc + (d.fotosLista ? d.fotosLista.length : 0), 0);
     const isFinalizada = task.estado === "finalizada";
@@ -4036,12 +3932,10 @@ function renderPanelRedesParaDanilo() {
     containerFinalizadas.appendChild(card);
   });
 }
-
 function cambiarTabRedes(tab) {
   tabRedesActiva = tab;
   renderPanelRedesParaDanilo();
 }
-
 async function descargarEvidenciasTarea(taskId) {
   let savedTasks = JSON.parse(localStorage.getItem("ayax_tasks_db") || "[]");
   const task = savedTasks.find((t) => String(t.id) === String(taskId));
@@ -4053,7 +3947,6 @@ async function descargarEvidenciasTarea(taskId) {
     alert("La librería JSZip no está cargada en la aplicación.");
     return;
   }
-
   savedTasks = savedTasks.map((t) => {
     if (String(t.id) === String(taskId)) {
       return {
@@ -4066,12 +3959,10 @@ async function descargarEvidenciasTarea(taskId) {
   });
   localStorage.setItem("ayax_tasks_db", JSON.stringify(savedTasks));
   renderPanelRedesParaDanilo();
-
   const zip = new JSZip();
   const folderName = `Tarea_${String(task.id).replace(/[^a-zA-Z0-9]/g, "_")}_${String(task.cliente || "").replace(/[^a-zA-Z0-9]/g, "_")}`;
   const taskFolder = zip.folder(folderName);
   let fotosAgregadas = 0;
-
   task.diasDetalle.forEach((day) => {
     if (day.fotosLista && day.fotosLista.length > 0) {
       day.fotosLista.forEach((fotoObj, index) => {
@@ -4089,12 +3980,10 @@ async function descargarEvidenciasTarea(taskId) {
       });
     }
   });
-
   if (fotosAgregadas === 0) {
     alert("No se encontraron archivos de imagen adjuntos en esta tarea.");
     return;
   }
-
   try {
     const content = await zip.generateAsync({ type: "blob" });
     const link = document.createElement("a");
@@ -4107,7 +3996,6 @@ async function descargarEvidenciasTarea(taskId) {
     console.error("Error al generar el ZIP:", err);
   }
 }
-
 // ==========================================
 // FILTRADO DE TAREAS FINALIZADAS
 // ==========================================
@@ -4121,20 +4009,17 @@ function filterFinalized() {
   if (pdfBox) pdfBox.classList.remove("hidden");
   const searchBox = document.querySelector("#secFinalizadas .search-box");
   if (searchBox) searchBox.classList.remove("hidden");
-
   const textQuery = document.getElementById("searchInput") ? document.getElementById("searchInput").value.toLowerCase().trim() : "";
   const dateQuery = document.getElementById("searchDate") ? document.getElementById("searchDate").value : "";
   const containerFinalizadas = document.getElementById("listFinalizadas");
   if (!containerFinalizadas) return;
   containerFinalizadas.innerHTML = "";
-
   const savedTasks = JSON.parse(localStorage.getItem("ayax_tasks_db") || "[]");
   const now = new Date();
   const currentMonth = now.getMonth();
   const currentYear = now.getFullYear();
   let matchCount = 0;
   let totalFinalizedCount = 0;
-
   savedTasks.forEach((task) => {
     if (task.estado === "finalizada") {
       const taskDateObj = new Date(task.fechaFinalizacion || task.fechaCreacion || Date.now());
@@ -4163,7 +4048,6 @@ function filterFinalized() {
       }
     }
   });
-
   const countElem = document.getElementById("countFinalizadas");
   if (countElem) countElem.innerText = totalFinalizedCount;
   const btnPdfContainer = document.getElementById("pdfButtonContainer");
@@ -4174,7 +4058,6 @@ function filterFinalized() {
     if (btnPdfContainer) btnPdfContainer.classList.remove("hidden");
   }
 }
-
 // ==========================================
 // CONTROL DEL WIZARD DE TAREAS (OPERARIOS / ADMIN)
 // ==========================================
@@ -4191,7 +4074,6 @@ function openTask(id) {
     ? { ...t, estado: "en_proceso", fechaInicioEjecucion: new Date().toISOString() }
     : t);
   localStorage.setItem("ayax_tasks_db", JSON.stringify(savedTasks));
-
   currentActiveTaskId = id;
   document.getElementById("mainNavTabs").classList.add("hidden");
   document.getElementById("secPendientes").classList.add("hidden");
@@ -4203,7 +4085,6 @@ function openTask(id) {
   const daysListContainer = document.getElementById("daysListContainer");
   if (daysListContainer) daysListContainer.innerHTML = "";
   totalDaysCreated = 0;
-
   if (task.diasDetalle && task.diasDetalle.length > 0) {
     currentDaysData = [...task.diasDetalle];
     totalDaysCreated = currentDaysData.length;
@@ -4213,7 +4094,6 @@ function openTask(id) {
   }
   addNewDay();
 }
-
 function closeWizard() {
   document.getElementById("secWizard").classList.add("hidden");
   document.getElementById("secSignatures").classList.add("hidden");
@@ -4222,7 +4102,6 @@ function closeWizard() {
   document.getElementById("secPendientes").classList.remove("hidden");
   renderTasks();
 }
-
 // ==========================================
 // GESTIÓN DE DÍAS Y MÚLTIPLES FOTOS
 // ==========================================
@@ -4240,7 +4119,6 @@ function addNewDay() {
     const sel = currentTask.maquinaria && normalizarTexto(currentTask.maquinaria) === normalizarTexto(v.etiqueta) ? "selected" : "";
     return `<option value="${v.etiqueta}" ${sel}>${v.etiqueta}</option>`;
   }).join("");
-
   const container = document.getElementById("daysContainer");
   const dayCard = document.createElement("div");
   dayCard.className = "day-card";
@@ -4350,7 +4228,6 @@ function addNewDay() {
   `;
   container.appendChild(dayCard);
 }
-
 function procesarFotoMulti(event, dayNum) {
   const file = event.target.files[0];
   if (!file) return;
@@ -4368,7 +4245,6 @@ function procesarFotoMulti(event, dayNum) {
       ctx.fillRect(0, img.height, canvas.width, footerHeight);
       ctx.fillStyle = "#BF956E";
       ctx.fillRect(0, img.height, canvas.width, 6);
-
       const savedTasks = JSON.parse(localStorage.getItem("ayax_tasks_db") || "[]");
       const currentTask = savedTasks.find((t) => String(t.id) === String(currentActiveTaskId)) || {};
       const clienteNombre = currentTask.cliente || "CLIENTE GENERAL";
@@ -4381,11 +4257,9 @@ function procesarFotoMulti(event, dayNum) {
       const ahora = new Date();
       const fechaActual = ahora.toLocaleDateString();
       const horaActual = ahora.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-
       const colIzquierdaX = Math.max(15, Math.floor(canvas.width * 0.025));
       const colDerechaX = Math.floor(canvas.width * 0.52);
       const fontSize = Math.max(12, Math.floor(canvas.width * 0.021));
-
       ctx.fillStyle = "#FFFFFF";
       ctx.font = `bold ${fontSize + 2}px sans-serif`;
       ctx.fillText(`AYAX | ${numTarea}`, colIzquierdaX, img.height + 32);
@@ -4395,7 +4269,6 @@ function procesarFotoMulti(event, dayNum) {
       ctx.fillText(`Fecha: ${fechaActual}`, colDerechaX, img.height + 64);
       ctx.fillText(`Ciudad: ${ciudadTexto}`, colIzquierdaX, img.height + 96);
       ctx.fillText(`Hora: ${horaActual}`, colDerechaX, img.height + 96);
-
       const fotoSelladaBase64 = canvas.toDataURL("image/jpeg", 0.9);
       fotosDiaTemporal.push({
         data: fotoSelladaBase64,
@@ -4409,7 +4282,6 @@ function procesarFotoMulti(event, dayNum) {
   };
   reader.readAsDataURL(file);
 }
-
 function renderGaleriaMiniaturas(dayNum) {
   const galeria = document.getElementById(`galeria-fotos-${dayNum}`);
   if (!galeria) return;
@@ -4425,16 +4297,13 @@ function renderGaleriaMiniaturas(dayNum) {
     galeria.appendChild(contenedorMini);
   });
 }
-
 function verFotoGrande(base64Url) {
   abrirVisorFoto("Vista Previa de Evidencia", base64Url);
 }
-
 function eliminarFotoTemporal(dayNum, index) {
   fotosDiaTemporal.splice(index, 1);
   renderGaleriaMiniaturas(dayNum);
 }
-
 function setNow(fieldId) {
   const now = new Date();
   const hours = String(now.getHours()).padStart(2, "0");
@@ -4448,7 +4317,6 @@ function setNow(fieldId) {
     }
   }
 }
-
 function calculateHours(dayNum) {
   const hini = document.getElementById(`hini-day-${dayNum}`).value;
   const hfin = document.getElementById(`hfin-day-${dayNum}`).value;
@@ -4466,7 +4334,6 @@ function calculateHours(dayNum) {
     display.innerText = `${hours} Horas`;
   }
 }
-
 function saveDayRecord(dayNum) {
   const savedTasksCheck = JSON.parse(localStorage.getItem("ayax_tasks_db") || "[]");
   const tareaActual = savedTasksCheck.find((t) => String(t.id) === String(currentActiveTaskId));
@@ -4475,7 +4342,6 @@ function saveDayRecord(dayNum) {
     closeWizard();
     return;
   }
-
   const dir = document.getElementById(`dir-day-${dayNum}`).value;
   const desc = document.getElementById(`desc-day-${dayNum}`).value;
   const grua = document.getElementById(`grua-day-${dayNum}`).value;
@@ -4490,7 +4356,6 @@ function saveDayRecord(dayNum) {
   const ureai = document.getElementById(`ureai-day-${dayNum}`)?.value || "";
   const ureaf = document.getElementById(`ureaf-day-${dayNum}`)?.value || "";
   const observaciones = document.getElementById(`obs-day-${dayNum}`).value || "Sin novedades";
-
   if (!dir || !desc || !grua || !op || !ap || !hini || !hfin || !kmini || !kmfin) {
     alert("Por favor complete todos los campos obligatorios (*)");
     return;
@@ -4499,11 +4364,9 @@ function saveDayRecord(dayNum) {
     alert("⚠️ ¡Atención! Debe tomar o adjuntar al menos una foto de evidencia para este día.");
     return;
   }
-
   const hoursDisplay = document.getElementById(`hours-display-${dayNum}`);
   const hoursWorked = hoursDisplay && hoursDisplay.dataset.hours ? parseFloat(hoursDisplay.dataset.hours) : 0.0;
   const cantidadFotosGuardadas = fotosDiaTemporal.length;
-
   const dayData = {
     dayNum,
     fechaRegistro: obtenerFechaLocalYYYYMMDD(),
@@ -4525,7 +4388,6 @@ function saveDayRecord(dayNum) {
     tieneEvidenciaFotografica: true,
     fotosLista: [...fotosDiaTemporal]
   };
-
   currentDaysData.push(dayData);
   sincronizarAvanceEnSegundoPlano();
   renderDaysAccordion();
@@ -4533,7 +4395,6 @@ function saveDayRecord(dayNum) {
   alert(`Día #${dayNum} guardado correctamente con ${cantidadFotosGuardadas} foto(s) de evidencia.`);
   fotosDiaTemporal = [];
 }
-
 function sincronizarAvanceEnSegundoPlano() {
   let savedTasks = JSON.parse(localStorage.getItem("ayax_tasks_db") || "[]");
   const totalHoursSum = currentDaysData.reduce((acc, day) => acc + (day.horasTrabajadas || 0), 0);
@@ -4552,7 +4413,6 @@ function sincronizarAvanceEnSegundoPlano() {
   });
   localStorage.setItem("ayax_tasks_db", JSON.stringify(savedTasks));
 }
-
 function renderDaysAccordion() {
   const container = document.getElementById("daysListContainer");
   if (!container) return;
@@ -4578,7 +4438,6 @@ function renderDaysAccordion() {
     container.appendChild(details);
   });
 }
-
 // ==========================================
 // FIRMAS, CIERRE Y REPORTE PDF DE TAREAS
 // ==========================================
@@ -4588,336 +4447,346 @@ async function goToSignSection() {
     return;
   }
   const totalFotosTotal = currentDaysData.reduce((acc, day) => acc + (day.fotosLista ? day.fotosLista.length : 0), 0);
-  const badgeFotos = document.getElementById("cantFotosAcumuladas");
-  if (badgeFotos) {
-    badgeFotos.textContent = totalFotosTotal;
+  if (totalFotosTotal === 0) {
+    alert("⚠️ ¡Atención! No puede finalizar ni pasar a firmas sin al menos una foto de evidencia registrada en la tarea.");
+    return;
+  }
+  const btnFinalizar = document.getElementById("btnGoToSign") || document.querySelector('#secWizard .btn-primary[onclick*="goToSignSection"]');
+  const textoOriginal = btnFinalizar ? btnFinalizar.innerText : "Firmar y Finalizar";
+  if (btnFinalizar) {
+    btnFinalizar.disabled = true;
+    btnFinalizar.innerText = "Subiendo evidencias a Drive...";
+  }
+  try {
+    let huboFalloSubida = false;
+    for (let dIdx = 0; dIdx < currentDaysData.length; dIdx++) {
+      const day = currentDaysData[dIdx];
+      if (!Array.isArray(day.fotosLista) || day.fotosLista.length === 0) continue;
+      for (let fIdx = 0; fIdx < day.fotosLista.length; fIdx++) {
+        const item = day.fotosLista[fIdx];
+        const base64 = typeof item === "string" ? item : item?.data;
+        if (typeof base64 === "string" && base64.startsWith("data:image/")) {
+          const nombreArchivo = `Evidencia_${currentActiveTaskId}_Dia${day.dayNum}_${fIdx + 1}_${Date.now()}.jpg`;
+          const urlSubida = await subirImagenADrive(base64, nombreArchivo);
+          if (urlSubida) {
+            day.fotosLista[fIdx] = typeof item === "string"
+              ? { data: urlSubida, driveUrl: urlSubida }
+              : { ...item, data: urlSubida, driveUrl: urlSubida };
+          } else {
+            huboFalloSubida = true;
+          }
+        }
+      }
+    }
+    sincronizarAvanceEnSegundoPlano();
+    if (huboFalloSubida) {
+      alert("Aviso: Algunas fotos no se pudieron subir a Drive en este momento, pero quedaron guardadas localmente para reintentar.");
+    }
+  } finally {
+    if (btnFinalizar) {
+      btnFinalizar.disabled = false;
+      btnFinalizar.innerText = textoOriginal;
+    }
   }
   document.getElementById("secWizard").classList.add("hidden");
   document.getElementById("secSignatures").classList.remove("hidden");
-  initSignCanvas("canvasOperador");
-  initSignCanvas("canvasCliente");
+  document.getElementById("secReporte").classList.add("hidden");
 }
-
-function backToWizardDays() {
-  document.getElementById("secSignatures").classList.add("hidden");
-  document.getElementById("secWizard").classList.remove("hidden");
-}
-
-function initSignCanvas(canvasId) {
-  const canvas = document.getElementById(canvasId);
-  if (!canvas) return;
-  const ctx = canvas.getContext("2d");
-  let painting = false;
-
-  function startPosition(e) {
-    painting = true;
-    draw(e);
-  }
-
-  function endPosition() {
-    painting = false;
-    ctx.beginPath();
-  }
-
-  function draw(e) {
-    if (!painting) return;
-    ctx.lineWidth = 2;
-    ctx.lineCap = "round";
-    ctx.strokeStyle = "#000000";
-    const rect = canvas.getBoundingClientRect();
-    const x = (e.clientX || (e.touches && e.touches[0].clientX)) - rect.left;
-    const y = (e.clientY || (e.touches && e.touches[0].clientY)) - rect.top;
-    ctx.lineTo(x, y);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(x, y);
-  }
-
-  canvas.onmousedown = startPosition;
-  canvas.onmouseup = endPosition;
-  canvas.onmousemove = draw;
-  canvas.ontouchstart = (e) => { startPosition(e); e.preventDefault(); };
-  canvas.ontouchend = (e) => { endPosition(); e.preventDefault(); };
-  canvas.ontouchmove = (e) => { draw(e); e.preventDefault(); };
-}
-
 function clearCanvas(canvasId) {
   const canvas = document.getElementById(canvasId);
-  if (!canvas) return;
-  const ctx = canvas.getContext("2d");
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  if (canvas) {
+    canvas.getContext("2d").clearRect(0, 0, canvas.width, canvas.height);
+  }
 }
-
-function finalizeTask() {
+function isCanvasEmpty(canvasId) {
+  const canvas = document.getElementById(canvasId);
+  if (!canvas) return true;
+  const ctx = canvas.getContext("2d");
+  const pixelBuffer = new Uint32Array(ctx.getImageData(0, 0, canvas.width, canvas.height).data.buffer);
+  return !pixelBuffer.some((color) => color !== 0);
+}
+function completeTask() {
+  if (isCanvasEmpty("sigClient") || isCanvasEmpty("sigOperator")) {
+    alert("Ambas firmas (Cliente y Operador) son obligatorias para cerrar la tarea.");
+    return;
+  }
   const totalHoursSum = currentDaysData.reduce((acc, day) => acc + (day.horasTrabajadas || 0), 0);
-  let savedTasks = JSON.parse(localStorage.getItem("ayax_tasks_db") || "[]");
-  savedTasks = savedTasks.map((t) => {
+  const sigClientUrl = document.getElementById("sigClient").toDataURL();
+  const sigOperatorUrl = document.getElementById("sigOperator").toDataURL();
+  const savedTasks = JSON.parse(localStorage.getItem("ayax_tasks_db") || "[]");
+  const updatedTasks = savedTasks.map((t) => {
     if (String(t.id) === String(currentActiveTaskId)) {
       return {
         ...t,
         estado: "finalizada",
+        fechaFinalizacion: new Date().toISOString(),
         totalDias: currentDaysData.length,
         totalHoras: totalHoursSum.toFixed(1),
         diasDetalle: currentDaysData,
-        fechaFinalizacion: new Date().toISOString(),
-        fechaCierre: new Date().toISOString()
+        firmaCliente: sigClientUrl,
+        firmaOperador: sigOperatorUrl,
+        descargadoRedes: false
       };
     }
     return t;
   });
-  localStorage.setItem("ayax_tasks_db", JSON.stringify(savedTasks));
-  alert(`¡Tarea ${currentActiveTaskId} finalizada con éxito! Quedó disponible en Tareas Finalizadas y en el panel de Redes.`);
-  showReportView(currentActiveTaskId);
-}
-
-function showReportView(id) {
+  localStorage.setItem("ayax_tasks_db", JSON.stringify(updatedTasks));
   document.getElementById("secSignatures").classList.add("hidden");
   const secReporte = document.getElementById("secReporte");
   secReporte.classList.remove("hidden");
-  document.getElementById("repTaskId").innerText = id;
-  const savedTasks = JSON.parse(localStorage.getItem("ayax_tasks_db") || "[]");
-  const task = savedTasks.find((t) => String(t.id) === String(id));
-  let htmlDetails = "";
-  if (task) {
-    htmlDetails = `
-      <p><strong>Cliente:</strong> ${task.cliente}</p>
-      <p><strong>Dirección:</strong> ${task.direccion || "Varios puntos"}</p>
-      <p><strong>Total Días Registrados:</strong> ${task.totalDias || 1}</p>
-      <p><strong>Total Horas Acumuladas:</strong> ${task.totalHoras || 0.0} Horas</p>
-      <hr style="margin: 10px 0; border: 0; border-top: 1px solid #DDC9B8;">
-      <p style="font-weight: bold; color: #040B5D; margin-bottom: 6px;">Detalle por Día:</p>
-    `;
-    (task.diasDetalle || []).forEach((d) => {
-      htmlDetails += `
-        <div style="background: #ffffff; padding: 8px; border-radius: 6px; border: 1px solid #e2e8f0; margin-bottom: 6px;">
-          <strong>Día #${d.dayNum}</strong> · ${d.grua} (${d.horasTrabajadas} hrs)<br>
-          <span class="muted">Op: ${d.operador} | Ap: ${d.aparejador} | Km/Hr: ${d.kmInicial} - ${d.kmFinal}</span><br>
-          <span class="muted">Comb: ${d.combustibleInicial || "-"} → ${d.combustibleFinal || "-"} | Urea: ${d.ureaInicial || "-"} → ${d.ureaFinal || "-"}</span><br>
-          <span><strong>Obs:</strong> ${d.observaciones || "Sin novedades"}</span>
-        </div>
-      `;
-    });
-  }
-  document.getElementById("reportContent").innerHTML = htmlDetails;
-}
-
-function descargarReportePDF() {
-  const startDate = document.getElementById("pdfStartDate") ? document.getElementById("pdfStartDate").value : "";
-  const endDate = document.getElementById("pdfEndDate") ? document.getElementById("pdfEndDate").value : "";
-  if (!startDate || !endDate) {
-    alert("Por favor seleccione fecha inicial y fecha final.");
-    return;
-  }
-  const savedTasks = JSON.parse(localStorage.getItem("ayax_tasks_db") || "[]");
-  const filteredTasks = savedTasks.filter((t) => {
-    if (t.estado !== "finalizada") return false;
-    const dStr = obtenerFechaLocalYYYYMMDD(new Date(t.fechaFinalizacion || t.fechaCreacion || Date.now()));
-    return dStr >= startDate && dStr <= endDate;
-  });
-  if (!filteredTasks.length) {
-    alert("No hay tareas finalizadas en ese rango de fechas.");
-    return;
-  }
-  if (typeof html2pdf === "undefined") {
-    alert("La librería html2pdf no está cargada.");
-    return;
-  }
-
-  let rowsHtml = "";
-  let totalHorasRango = 0;
-  filteredTasks.forEach((t) => {
-    const h = parseFloat(t.totalHoras || 0);
-    totalHorasRango += h;
-    rowsHtml += `
-      <tr>
-        <td style="border:1px solid #ccc; padding:6px;">${t.id}</td>
-        <td style="border:1px solid #ccc; padding:6px;">${t.cliente}</td>
-        <td style="border:1px solid #ccc; padding:6px;">${t.maquinaria || "N/A"}</td>
-        <td style="border:1px solid #ccc; padding:6px;">${t.totalDias || 1}</td>
-        <td style="border:1px solid #ccc; padding:6px;">${h.toFixed(1)}</td>
-      </tr>
-    `;
-  });
-
-  const element = document.createElement("div");
-  element.style.padding = "20px";
-  element.style.fontFamily = "sans-serif";
-  element.innerHTML = `
-    <h2 style="color:#040B5D; margin-bottom:4px;">AYAX - GRÚAS PEREIRA</h2>
-    <p style="font-size:12px; color:#555; margin-bottom:14px;">Reporte de Servicios Finalizados (${formatearFechaDDMMAAAA(startDate)} al ${formatearFechaDDMMAAAA(endDate)})</p>
-    <table style="width:100%; border-collapse:collapse; font-size:12px;">
-      <thead>
-        <tr style="background:#040B5D; color:#fff;">
-          <th style="border:1px solid #040B5D; padding:6px;">Código</th>
-          <th style="border:1px solid #040B5D; padding:6px;">Cliente</th>
-          <th style="border:1px solid #040B5D; padding:6px;">Equipo</th>
-          <th style="border:1px solid #040B5D; padding:6px;">Días</th>
-          <th style="border:1px solid #040B5D; padding:6px;">Horas</th>
-        </tr>
-      </thead>
-      <tbody>${rowsHtml}</tbody>
-    </table>
-    <p style="margin-top:12px; font-weight:bold; color:#040B5D;">Total Horas del Periodo: ${totalHorasRango.toFixed(1)} h</p>
+  const reportContent = document.getElementById("reportContent");
+  reportContent.innerHTML = `
+    <div style="background: #f0fdf4; border: 2px solid #27ae60; padding: 15px; border-radius: 8px; margin-bottom: 15px; color: #166534;">
+      <h3>¡Tarea ${currentActiveTaskId} Finalizada y Sincronizada!</h3>
+      <p>Se ha generado el reporte oficial de control operativo con ${currentDaysData.length} día(s) trabajado(s) y ${totalHoursSum.toFixed(1)} horas totales.</p>
+      <p style="font-size: 0.8rem; margin-top: 6px; color: #0369a1;">📸 Evidencias fotográficas listas para el área de Redes.</p>
+    </div>
   `;
-
-  html2pdf().from(element).save(`reporte_ayax_${startDate}_a_${endDate}.pdf`);
 }
-
-// ==========================================
-// SINCRONIZACIÓN CON NEON POSTGRESQL (/api/jornadas)
-// ==========================================
-async function guardarJornadaEnNube(jornada) {
-  if (!jornada || !jornada.id) return;
-  const jornadaId = String(jornada.id);
-  marcarJornadaPendienteSync(jornadaId);
-  if (!navigator.onLine) return;
-
-  try {
-    const jornadaConUrls = await resolverFotosJornadaParaDrive(jornada);
-    const dbLocal = JSON.parse(localStorage.getItem("ayax_jornadas_db") || "[]");
-    const idxLocal = dbLocal.findIndex((item) => String(item.id) === jornadaId);
-    if (idxLocal !== -1) {
-      dbLocal[idxLocal] = { ...dbLocal[idxLocal], ...jornadaConUrls };
-      localStorage.setItem("ayax_jornadas_db", JSON.stringify(dbLocal));
-    }
-
-    const payloadLigero = prepararPayloadLigeroParaNeon(jornadaConUrls);
-    const res = await fetch("/api/jornadas", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payloadLigero)
-    });
-    if (!res.ok) throw new Error("Error HTTP al guardar en /api/jornadas");
-    desmarcarJornadaPendienteSync(jornadaId);
-  } catch (err) {
-    console.warn("No se pudo sincronizar jornada con la nube, queda pendiente:", err);
-  }
+function returnToHomeFromReport() {
+  document.getElementById("secReporte").classList.add("hidden");
+  document.getElementById("mainNavTabs").classList.remove("hidden");
+  document.getElementById("secPendientes").classList.remove("hidden");
+  renderTasks();
 }
-
-async function subirJornadasPendientes() {
-  if (!navigator.onLine) return;
-  const pendientesIds = obtenerPendientesSyncIds();
-  if (!pendientesIds.length) return;
-  const dbLocal = JSON.parse(localStorage.getItem("ayax_jornadas_db") || "[]");
-
-  for (const idPendiente of pendientesIds) {
-    const jornada = dbLocal.find((j) => String(j.id) === String(idPendiente));
-    if (!jornada) {
-      desmarcarJornadaPendienteSync(idPendiente);
-      continue;
-    }
-    try {
-      const jornadaConUrls = await resolverFotosJornadaParaDrive(jornada);
-      const idxLocal = dbLocal.findIndex((item) => String(item.id) === String(idPendiente));
-      if (idxLocal !== -1) {
-        dbLocal[idxLocal] = { ...dbLocal[idxLocal], ...jornadaConUrls };
-        localStorage.setItem("ayax_jornadas_db", JSON.stringify(dbLocal));
-      }
-      const payloadLigero = prepararPayloadLigeroParaNeon(jornadaConUrls);
-      const res = await fetch("/api/jornadas", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payloadLigero)
-      });
-      if (res.ok) {
-        desmarcarJornadaPendienteSync(idPendiente);
-      }
-    } catch (err) {
-      console.warn("Reintento pendiente fallido para jornada:", idPendiente, err);
-    }
-  }
-}
-
-async function sincronizarJornadasDesdeNube(callbackDespues) {
-  if (navigator.onLine) {
-    await subirJornadasPendientes();
-    try {
-      const res = await fetch("/api/jornadas");
-      if (res.ok) {
-        const remotas = await res.json();
-        const dbLocal = JSON.parse(localStorage.getItem("ayax_jornadas_db") || "[]");
-        const pendientesIds = new Set(obtenerPendientesSyncIds());
-        const mapaLocalPorId = new Map(dbLocal.map((j) => [String(j.id), j]));
-        const idsRemotos = new Set();
-
-        const remotasMapeadas = (Array.isArray(remotas) ? remotas : []).map((r) => {
-          const idStr = String(r.id);
-          idsRemotos.add(idStr);
-          const localPrev = mapaLocalPorId.get(idStr);
-          let calculoObj = r.calculo || null;
-          if (typeof calculoObj === "string") {
-            try { calculoObj = JSON.parse(calculoObj); } catch { calculoObj = null; }
-          }
-          let novArr = r.fotos_novedades || r.fotosNovedades || [];
-          if (typeof novArr === "string") {
-            try { novArr = JSON.parse(novArr); } catch { novArr = []; }
-          }
-          const fotoInicioRemota = r.foto_inicio || r.fotoInicio || null;
-          const fotoFinRemota = r.foto_fin || r.fotoFin || null;
-
-          return {
-            id: idStr,
-            empleadoId: String(r.empleado_id || r.empleadoId || ""),
-            empleadoNombre: r.empleado_nombre || r.empleadoNombre || "",
-            salario: Number(r.salario) > 0 ? Number(r.salario) : SALARIO_BASE_DEFAULT,
-            fecha: String(r.fecha || "").slice(0, 10),
-            mesClave: r.mes_clave || r.mesClave || obtenerClaveMes(String(r.fecha || "")),
-            cliente: r.cliente || "",
-            direccion: r.direccion || "",
-            horaInicio: r.hora_inicio || r.horaInicio || "",
-            fotoInicio: fotoInicioRemota || (localPrev && esUrlImagenValida(localPrev.fotoInicio) ? localPrev.fotoInicio : null),
-            estado: r.estado || "abierta",
-            horaFin: r.hora_fin || r.horaFin || null,
-            fotoFin: fotoFinRemota || (localPrev && esUrlImagenValida(localPrev.fotoFin) ? localPrev.fotoFin : null),
-            almuerzoMin: Number(r.almuerzo_min ?? r.almuerzoMin ?? 0),
-            observaciones: r.observaciones || "",
-            fotosNovedades: Array.isArray(novArr) && novArr.length ? novArr : (localPrev?.fotosNovedades || []),
-            calculo: calculoObj
-          };
-        });
-
-        const soloLocalesPendientes = dbLocal.filter(
-          (j) => !idsRemotos.has(String(j.id)) && pendientesIds.has(String(j.id))
-        );
-
-        const combinadas = [...remotasMapeadas, ...soloLocalesPendientes];
-        localStorage.setItem("ayax_jornadas_db", JSON.stringify(combinadas));
-      }
-    } catch (err) {
-      console.warn("Error consultando /api/jornadas, usando caché local:", err);
-    }
-  }
-  if (typeof callbackDespues === "function") {
-    callbackDespues();
-  }
-}
-
-async function sincronizarJornadasConNube() {
-  await sincronizarJornadasDesdeNube(() => {
-    renderVistaJornada();
-    renderListaDiasRegistrados();
-    renderCarpetasHistorial();
-    renderReporteContabilidad();
-  });
-}
-
 function purgeSyncedTasks() {
-  let savedTasks = JSON.parse(localStorage.getItem("ayax_tasks_db") || "[]");
+  const savedTasks = JSON.parse(localStorage.getItem("ayax_tasks_db") || "[]");
   const now = new Date();
   const currentMonth = now.getMonth();
   const currentYear = now.getFullYear();
-  const initialLength = savedTasks.length;
-
-  savedTasks = savedTasks.filter((task) => {
+  const filteredTasks = savedTasks.filter((task) => {
     if (task.estado === "finalizada") {
       const taskDate = new Date(task.fechaFinalizacion || task.fechaCreacion || Date.now());
-      return !(taskDate.getMonth() !== currentMonth || taskDate.getFullYear() !== currentYear);
+      return (taskDate.getMonth() === currentMonth && taskDate.getFullYear() === currentYear);
     }
     return true;
   });
-
-  if (savedTasks.length < initialLength) {
-    localStorage.setItem("ayax_tasks_db", JSON.stringify(savedTasks));
+  localStorage.setItem("ayax_tasks_db", JSON.stringify(filteredTasks));
+}
+function generatePDFReport() {
+  const startDateInput = document.getElementById("pdfStartDate") ? document.getElementById("pdfStartDate").value : "";
+  const endDateInput = document.getElementById("pdfEndDate") ? document.getElementById("pdfEndDate").value : "";
+  if (!startDateInput || !endDateInput) {
+    alert("⚠️ Por favor seleccione tanto la Fecha Inicial como la Fecha Final para generar el reporte PDF.");
+    return;
+  }
+  const start = new Date(startDateInput + "T00:00:00");
+  const end = new Date(endDateInput + "T23:59:59");
+  if (start > end) {
+    alert("⚠️ La Fecha Inicial no puede ser mayor que la Fecha Final.");
+    return;
+  }
+  const savedTasks = JSON.parse(localStorage.getItem("ayax_tasks_db") || "[]");
+  const tasksInRange = savedTasks.filter((task) => {
+    if (task.estado === "finalizada") {
+      const taskDate = new Date(task.fechaFinalizacion || task.fechaCreacion || Date.now());
+      return taskDate >= start && taskDate <= end;
+    }
+    return false;
+  });
+  if (tasksInRange.length === 0) {
+    alert("ℹ️ No se encontraron tareas finalizadas dentro del rango de fechas seleccionado.");
+    return;
+  }
+  const pdfTemplate = document.createElement("div");
+  pdfTemplate.style.cssText = "padding: 25px; font-family: sans-serif; color: #040B5D; background: #fff;";
+  let htmlContent = `
+    <div style="border-bottom: 3px solid #BF956E; padding-bottom: 15px; margin-bottom: 20px; display: flex; justify-content: space-between; align-items: center;">
+      <div>
+        <h1 style="margin: 0; font-size: 20px; color: #040B5D;">REPORTE OFICIAL DE OPERACIONES - AYAX GRÚAS</h1>
+        <p style="margin: 5px 0 0 0; font-size: 12px; color: #666;">Periodo del Reporte: <strong>${startDateInput}</strong> al <strong>${endDateInput}</strong></p>
+      </div>
+      <div style="text-align: right; font-size: 11px; color: #BF956E; font-weight: bold;">
+        CONTROL OPERATIVO<br>SISTEMA INTEGRADO
+      </div>
+    </div>
+  `;
+  tasksInRange.forEach((task) => {
+    htmlContent += `
+      <div style="border: 1px solid #DDC9B8; border-radius: 8px; padding: 15px; margin-bottom: 20px; page-break-inside: avoid;">
+        <div style="background: #f8f9fa; padding: 10px; border-radius: 6px; margin-bottom: 12px; border-left: 5px solid #040B5D;">
+          <h3 style="margin: 0; font-size: 15px; color: #040B5D;">Tarea / Servicio: ${task.id} - ${task.cliente}</h3>
+          <p style="margin: 4px 0 0 0; font-size: 11px; color: #444;">Fecha Finalización: ${new Date(task.fechaFinalizacion).toLocaleDateString()} | Total Días: ${task.totalDias || 1} | <strong>Total Horas: ${task.totalHoras || 0.0} hrs</strong></p>
+        </div>
+    `;
+    if (task.diasDetalle && task.diasDetalle.length > 0) {
+      task.diasDetalle.forEach((day) => {
+        htmlContent += `
+          <div style="border-top: 1px dashed #ccc; padding-top: 10px; margin-top: 10px; font-size: 11px;">
+            <p style="margin: 0 0 4px 0; font-weight: bold; color: #040B5D;">Día #${day.dayNum} - Vehículo/Grúa: ${day.grua} (${day.horasTrabajadas} hrs)</p>
+            <p style="margin: 0 0 4px 0;"><strong>Labor:</strong> ${day.labor} | <strong>Ubicación:</strong> ${day.direccion}</p>
+            <p style="margin: 0 0 4px 0;"><strong>Operador:</strong> ${day.operador} | <strong>Aparejador:</strong> ${day.aparejador}</p>
+            <p style="margin: 0 0 4px 0;"><strong>Horario:</strong> ${day.horaInicio} a ${day.horaFin} | <strong>Km/Hr:</strong> ${day.kmInicial} - ${day.kmFinal}</p>
+            <p style="margin: 0 0 8px 0;"><strong>Novedades:</strong> ${day.observaciones || "Ninguna"}</p>
+          </div>
+        `;
+        if (day.fotosLista && day.fotosLista.length > 0) {
+          htmlContent += `<div style="display: flex; flex-wrap: wrap; gap: 10px; margin-top: 8px; margin-bottom: 10px;">`;
+          day.fotosLista.forEach((fotoObj, fIdx) => {
+            const fotoSrc = typeof fotoObj === "string" ? fotoObj : (fotoObj.driveUrl || fotoObj.data);
+            if (fotoSrc) {
+              htmlContent += `
+                <div style="width: 140px; text-align: center; border: 1px solid #eee; padding: 4px; border-radius: 4px;">
+                  <img src="${fotoSrc}" style="width: 100%; height: 95px; object-fit: cover; border-radius: 3px;">
+                  <span style="font-size: 9px; color: #666; display: block; margin-top: 3px;">Evidencia ${fIdx + 1}</span>
+                </div>
+              `;
+            }
+          });
+          htmlContent += `</div>`;
+        }
+      });
+    }
+    htmlContent += `
+      <div style="display: flex; justify-content: space-around; margin-top: 15px; padding-top: 10px; border-top: 1px solid #eee; text-align: center;">
+        <div>
+          ${task.firmaCliente ? `<img src="${task.firmaCliente}" style="height: 45px; display: block; margin: 0 auto 4px auto;">` : `<div style="height: 45px;"></div>`}
+          <div style="border-top: 1px solid #333; width: 140px; font-size: 10px; padding-top: 3px;">Firma Cliente</div>
+        </div>
+        <div>
+          ${task.firmaOperador ? `<img src="${task.firmaOperador}" style="height: 45px; display: block; margin: 0 auto 4px auto;">` : `<div style="height: 45px;"></div>`}
+          <div style="border-top: 1px solid #333; width: 140px; font-size: 10px; padding-top: 3px;">Firma Operador</div>
+        </div>
+      </div>
+    </div>`;
+  });
+  pdfTemplate.innerHTML = htmlContent;
+  const opt = {
+    margin: 10,
+    filename: `Reporte_Ayax_${startDateInput}_a_${endDateInput}.pdf`,
+    image: { type: "jpeg", quality: 0.92 },
+    html2canvas: { scale: 2, useCORS: true, logging: false },
+    jsPDF: { unit: "mm", format: "a4", orientation: "portrait" }
+  };
+  if (typeof html2pdf !== "undefined") {
+    html2pdf().set(opt).from(pdfTemplate).save();
+  } else {
+    alert("La librería html2pdf no está disponible en este momento.");
+  }
+}
+// ==========================================
+// SINCRONIZACIÓN CON NEON (POSTGRESQL) Y DRIVE
+// ==========================================
+async function guardarJornadaEnNube(jornada) {
+  if (!jornada || !jornada.id) return;
+  marcarJornadaPendienteSync(jornada.id);
+  let jornadaConFotos = { ...jornada };
+  if (navigator.onLine) {
+    try {
+      jornadaConFotos = await resolverFotosJornadaParaDrive(jornada);
+      const dbLocal = JSON.parse(localStorage.getItem("ayax_jornadas_db") || "[]");
+      const idxLocal = dbLocal.findIndex((item) => String(item.id) === String(jornada.id));
+      if (idxLocal !== -1) {
+        dbLocal[idxLocal] = { ...dbLocal[idxLocal], ...jornadaConFotos };
+        localStorage.setItem("ayax_jornadas_db", JSON.stringify(dbLocal));
+      }
+    } catch (errDrive) {
+      console.warn("Error resolviendo fotos hacia Drive:", errDrive);
+    }
+  }
+  const payload = prepararPayloadLigeroParaNeon(jornadaConFotos);
+  if (!navigator.onLine) return;
+  try {
+    const resp = await fetch("/api/jornadas", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload)
+    });
+    if (resp.ok) {
+      desmarcarJornadaPendienteSync(jornada.id);
+    }
+  } catch (err) {
+    console.warn("Sin red o error al sincronizar jornada con Neon:", err);
+  }
+}
+async function subirJornadasPendientes() {
+  if (!navigator.onLine) return;
+  const dbLocal = JSON.parse(localStorage.getItem("ayax_jornadas_db") || "[]");
+  if (!dbLocal.length) return;
+  const pendientesIds = new Set(obtenerPendientesSyncIds());
+  const aSincronizar = dbLocal.filter(
+    (j) => pendientesIds.has(String(j.id)) || (j.estado === "cerrada" && !esUrlRemotaDrive(j.fotoFin))
+  );
+  for (const j of aSincronizar) {
+    await guardarJornadaEnNube(j);
+  }
+}
+function normalizarJornadaRemota(j) {
+  const fechaStr = j.fecha ? String(j.fecha).slice(0, 10) : obtenerFechaLocalYYYYMMDD();
+  const almuerzoMin = Number(j.almuerzoMin ?? j.almuerzo_min ?? j.calculo?.descansoMinutos ?? 0) || 0;
+  const salario = Number(j.salario) > 0 ? Number(j.salario) : SALARIO_BASE_DEFAULT;
+  const calculoNorm = j.estado === "cerrada" && j.horaInicio && j.horaFin
+    ? calcularJornadaLaboral(fechaStr, j.horaInicio, j.horaFin, almuerzoMin, salario)
+    : (j.calculo || null);
+  return {
+    ...j,
+    id: String(j.id),
+    empleadoId: String(j.empleadoId),
+    fecha: fechaStr,
+    mesClave: j.mesClave || obtenerClaveMes(fechaStr),
+    direccionFin: j.direccionFin || j.direccion_fin || null,
+    almuerzoMin,
+    salario,
+    fotoInicio: normalizarUrlMedia(j.fotoInicio || ""),
+    fotoFin: normalizarUrlMedia(j.fotoFin || ""),
+    fotosNovedades: Array.isArray(j.fotosNovedades) ? j.fotosNovedades.map(normalizarUrlMedia) : [],
+    calculo: calculoNorm
+  };
+}
+async function sincronizarJornadasDesdeNube(callbackRender) {
+  if (!navigator.onLine) {
+    if (typeof callbackRender === "function") callbackRender();
+    return;
+  }
+  await subirJornadasPendientes();
+  try {
+    const resp = await fetch("/api/jornadas");
+    if (!resp.ok) {
+      if (typeof callbackRender === "function") callbackRender();
+      return;
+    }
+    const remotas = await resp.json();
+    if (!Array.isArray(remotas)) {
+      if (typeof callbackRender === "function") callbackRender();
+      return;
+    }
+    const localActual = JSON.parse(localStorage.getItem("ayax_jornadas_db") || "[]");
+    const pendientesIds = new Set(obtenerPendientesSyncIds());
+    const mapaLocal = new Map(localActual.map((item) => [String(item.id), item]));
+    const mapaCombinado = new Map();
+    remotas.forEach((rawRemota) => {
+      const r = normalizarJornadaRemota(rawRemota);
+      const loc = mapaLocal.get(String(r.id));
+      const fotoInicioFinal = esUrlRemotaDrive(r.fotoInicio)
+        ? r.fotoInicio
+        : (loc?.fotoInicio || r.fotoInicio || "");
+      const fotoFinFinal = esUrlRemotaDrive(r.fotoFin)
+        ? r.fotoFin
+        : (loc?.fotoFin || r.fotoFin || "");
+      const novedadesFinal = (Array.isArray(r.fotosNovedades) && r.fotosNovedades.some(esUrlRemotaDrive))
+        ? r.fotosNovedades
+        : (loc?.fotosNovedades?.length ? loc.fotosNovedades : (r.fotosNovedades || []));
+      mapaCombinado.set(String(r.id), {
+        ...loc,
+        ...r,
+        fotoInicio: fotoInicioFinal,
+        fotoFin: fotoFinFinal,
+        fotosNovedades: novedadesFinal
+      });
+    });
+    localActual.forEach((loc) => {
+      const idStr = String(loc.id);
+      if (pendientesIds.has(idStr) || !mapaCombinado.has(idStr)) {
+        mapaCombinado.set(idStr, loc);
+      }
+    });
+    const combinadas = Array.from(mapaCombinado.values());
+    localStorage.setItem("ayax_jornadas_db", JSON.stringify(combinadas));
+  } catch (err) {
+    console.warn("Error al consultar /api/jornadas:", err);
+  }
+  if (typeof callbackRender === "function") {
+    callbackRender();
   }
 }
 
