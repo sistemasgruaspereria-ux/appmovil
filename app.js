@@ -632,49 +632,11 @@ function incrementConsecutivoGP() {
 // ==========================================
 // CONTROL DE CONECTIVIDAD Y COLA OFFLINE
 // ==========================================
-let sincronizacionJornadasEnCurso = false;
-let temporizadorReintentoSync = null;
-
-function actualizarIndicadorSincronizacion() {
-  let indicador = document.getElementById("ayax-sync-status");
-  if (!indicador) {
-    indicador = document.createElement("div");
-    indicador.id = "ayax-sync-status";
-    indicador.setAttribute("role", "status");
-    indicador.style.cssText = "position:sticky;top:0;z-index:1000;padding:7px 12px;text-align:center;font-size:12px;font-weight:700;background:#e2e8f0;color:#334155;border-bottom:1px solid #cbd5e1;";
-    const app = document.getElementById("app") || document.body;
-    app.insertBefore(indicador, app.firstChild);
-  }
-  const pendientes = obtenerPendientesSyncIds().length;
-  if (!navigator.onLine) {
-    indicador.textContent = pendientes ? `Sin conexión · ${pendientes} jornada(s) pendiente(s), guardadas en este dispositivo` : "Sin conexión · puedes registrar tu jornada; se enviará al recuperar internet";
-    indicador.style.background = "#fef3c7";
-    indicador.style.color = "#92400e";
-  } else if (sincronizacionJornadasEnCurso) {
-    indicador.textContent = `Sincronizando ${pendientes || "los datos"} con Neon y Google Drive…`;
-    indicador.style.background = "#dbeafe";
-    indicador.style.color = "#1e40af";
-  } else if (pendientes) {
-    indicador.textContent = `Con internet · ${pendientes} jornada(s) pendiente(s) de sincronización`;
-    indicador.style.background = "#ffedd5";
-    indicador.style.color = "#9a3412";
-  } else {
-    indicador.textContent = "Conectado · jornadas sincronizadas";
-    indicador.style.background = "#dcfce7";
-    indicador.style.color = "#166534";
-  }
-}
-
 window.addEventListener("online", () => {
-  actualizarIndicadorSincronizacion();
   sincronizarJornadasConNube();
 });
 window.addEventListener("offline", () => {
   console.warn("Sin conexión a internet: los registros se guardan localmente.");
-  actualizarIndicadorSincronizacion();
-});
-window.addEventListener("storage", (event) => {
-  if (event.key === "ayax_pending_jornadas_ids") actualizarIndicadorSincronizacion();
 });
 function obtenerPendientesSyncIds() {
   try {
@@ -687,7 +649,6 @@ function obtenerPendientesSyncIds() {
 function guardarPendientesSyncIds(ids) {
   const unicos = Array.from(new Set((ids || []).map(String)));
   localStorage.setItem("ayax_pending_jornadas_ids", JSON.stringify(unicos));
-  actualizarIndicadorSincronizacion();
 }
 function marcarJornadaPendienteSync(id) {
   if (!id) return;
@@ -822,16 +783,9 @@ window.addEventListener("DOMContentLoaded", () => {
   getDBAparejadores();
   getDBVehiculos();
   purgeSyncedTasks();
-  actualizarIndicadorSincronizacion();
   if (navigator.onLine) {
-    sincronizarJornadasConNube();
+    subirJornadasPendientes();
   }
-  document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible" && navigator.onLine) sincronizarJornadasConNube();
-  });
-  window.addEventListener("pageshow", () => {
-    if (navigator.onLine) sincronizarJornadasConNube();
-  });
   const formLogin = document.getElementById("loginForm") || document.getElementById("formLogin");
   if (formLogin) {
     formLogin.addEventListener("submit", (e) => {
@@ -4981,58 +4935,6 @@ function generatePDFReport() {
 // ==========================================
 // SINCRONIZACIÓN CON NEON (POSTGRESQL) Y DRIVE
 // ==========================================
-// Respaldo documental JSON en Google Drive. Las fotografías se suben por separado;
-// el documento guarda datos de la jornada y los enlaces resultantes.
-async function subirRespaldoDocumentalJornadaDrive(jornada) {
-  if (!jornada || !jornada.id) return null;
-  const campoRespaldo = jornada.estado === "cerrada" ? "respaldoDriveUrlCerrada" : "respaldoDriveUrlAbierta";
-  if (jornada[campoRespaldo]) return jornada[campoRespaldo];
-  const documento = {
-    sistema: "AYAX Grúas Pereira",
-    tipo: "Respaldo de jornada",
-    generadoEn: new Date().toISOString(),
-    jornada: {
-      id: jornada.id,
-      empleadoId: jornada.empleadoId,
-      empleadoNombre: jornada.empleadoNombre,
-      fecha: jornada.fecha,
-      cliente: jornada.cliente,
-      direccion: jornada.direccion,
-      direccionFin: jornada.direccionFin || null,
-      horaInicio: jornada.horaInicio,
-      horaFin: jornada.horaFin || null,
-      almuerzoMin: jornada.almuerzoMin || 0,
-      estado: jornada.estado,
-      observaciones: jornada.observaciones || "",
-      calculo: jornada.calculo || null,
-      fotoInicio: esUrlRemotaDrive(jornada.fotoInicio) ? jornada.fotoInicio : null,
-      fotoFin: esUrlRemotaDrive(jornada.fotoFin) ? jornada.fotoFin : null,
-      fotosNovedades: (jornada.fotosNovedades || []).filter(esUrlRemotaDrive)
-    }
-  };
-  const json = JSON.stringify(documento, null, 2);
-  const base64 = await new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result || ""));
-    reader.onerror = () => reject(new Error("No se pudo preparar el respaldo documental."));
-    reader.readAsDataURL(new Blob([json], { type: "application/json" }));
-  });
-  return await subirArchivoADrive(
-    base64,
-    `Jornada_${String(jornada.fecha || "sin_fecha")}_${jornada.estado === "cerrada" ? "CERRADA" : "ABIERTA"}_${String(jornada.id).replace(/[^a-zA-Z0-9_-]/g, "_")}.json`,
-    "text/plain"
-  );
-}
-
-function guardarMetadatosJornadaLocal(jornadaActualizada) {
-  const db = JSON.parse(localStorage.getItem("ayax_jornadas_db") || "[]");
-  const idx = db.findIndex((item) => String(item.id) === String(jornadaActualizada.id));
-  if (idx >= 0) {
-    db[idx] = { ...db[idx], ...jornadaActualizada };
-    localStorage.setItem("ayax_jornadas_db", JSON.stringify(db));
-  }
-}
-
 async function ejecutarGuardadoJornadaEnNube(jornada) {
   if (!jornada || !jornada.id) return;
 
@@ -5096,30 +4998,18 @@ async function ejecutarGuardadoJornadaEnNube(jornada) {
       return;
     }
 
-    // Neon ya tiene la jornada. No se retira de pendientes hasta que también
-    // estén en Drive todas las evidencias y el respaldo documental.
-    const evidenciasPendientes = [jornadaConFotos.fotoInicio, jornadaConFotos.fotoFin,
-      ...(Array.isArray(jornadaConFotos.fotosNovedades) ? jornadaConFotos.fotosNovedades : [])]
-      .some((foto) => typeof foto === "string" && foto.startsWith("data:image/"));
-    if (evidenciasPendientes) {
-      console.warn("La jornada llegó a Neon, pero quedan evidencias pendientes de Google Drive.");
-      return;
-    }
-
-    const urlRespaldo = await subirRespaldoDocumentalJornadaDrive(jornadaConFotos);
-    if (!urlRespaldo) {
-      console.warn("La jornada llegó a Neon, pero el respaldo documental de Drive sigue pendiente.");
-      return;
-    }
-    const campoRespaldo = jornadaConFotos.estado === "cerrada" ? "respaldoDriveUrlCerrada" : "respaldoDriveUrlAbierta";
-    guardarMetadatosJornadaLocal({ ...jornadaConFotos, [campoRespaldo]: urlRespaldo, respaldoDriveAt: new Date().toISOString() });
-
-    // Solo retirar de la cola si el servidor recibió el estado que sigue vigente localmente.
+    // Solo retirar de la cola si el servidor recibió el estado que sigue
+    // vigente localmente. Un POST viejo de apertura no puede limpiar la cola
+    // de un cierre que ya se guardó después.
     const dbFinal = JSON.parse(localStorage.getItem("ayax_jornadas_db") || "[]");
     const vigente = dbFinal.find((item) => String(item.id) === String(jornada.id));
-    if (vigente && vigente.estado === payload.estado &&
-        String(vigente.horaFin || "") === String(payload.horaFin || "") &&
-        String(vigente.fechaCierreLocal || "") === String(payload.fechaCierreLocal || "")) {
+
+    if (
+      vigente &&
+      vigente.estado === payload.estado &&
+      String(vigente.horaFin || "") === String(payload.horaFin || "") &&
+      String(vigente.fechaCierreLocal || "") === String(payload.fechaCierreLocal || "")
+    ) {
       desmarcarJornadaPendienteSync(jornada.id);
     }
   } catch (err) {
@@ -5150,24 +5040,6 @@ async function guardarJornadaEnNube(jornada) {
     }
   }
 }
-async function sincronizarJornadasConNube() {
-  if (!navigator.onLine || sincronizacionJornadasEnCurso) return;
-  sincronizacionJornadasEnCurso = true;
-  actualizarIndicadorSincronizacion();
-  try {
-    await subirJornadasPendientes();
-  } catch (error) {
-    console.warn("No fue posible completar la sincronización; se reintentará:", error);
-  } finally {
-    sincronizacionJornadasEnCurso = false;
-    actualizarIndicadorSincronizacion();
-    if (navigator.onLine && obtenerPendientesSyncIds().length) {
-      clearTimeout(temporizadorReintentoSync);
-      temporizadorReintentoSync = setTimeout(() => sincronizarJornadasConNube(), 30000);
-    }
-  }
-}
-
 async function subirJornadasPendientes() {
   if (!navigator.onLine) return;
   const dbLocal = JSON.parse(localStorage.getItem("ayax_jornadas_db") || "[]");
