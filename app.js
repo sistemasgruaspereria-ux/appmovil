@@ -390,6 +390,8 @@ let fotosNovedadesStamped = [];
 let ultimoReporteFilasConta = [];
 let ultimoReporteTipoConta = "horarios";
 let ultimaJornadaAbiertaId = null;
+let cierreJornadaEnProceso = false;
+const colaSyncJornadas = new Map();
 let tabRedesActiva = "pendientes";
 // ==========================================
 // SUBIDA DIRECTA DE FOTOS A GOOGLE DRIVE
@@ -3011,71 +3013,178 @@ function quitarThumbNovedad(fotoId) {
   renderThumbsNovedades();
 }
 async function guardarCierreJornada() {
-  asegurarCampoDireccionCierre();
-  const id = document.getElementById("cierre-jornada-id").value.trim();
-  const horaFin = document.getElementById("jornada-hora-fin").value.trim() || horaActualHHMM();
-  const dirFinInput = document.getElementById("jornada-direccion-fin");
-  const fileFin = document.getElementById("foto-fin-file").files[0];
-  if (!id || !fileFin) {
-    alert("Debes adjuntar la foto de finalización.");
-    return;
+  const form = document.getElementById("form-cierre-jornada");
+  const boton = form?.querySelector('button[type="submit"]');
+
+  if (cierreJornadaEnProceso) return;
+  cierreJornadaEnProceso = true;
+
+  const textoOriginalBoton = boton?.textContent || "Cerrar Día y Calcular";
+  if (boton) {
+    boton.disabled = true;
+    boton.textContent = "Guardando jornada...";
   }
-  const dbJornadas = JSON.parse(localStorage.getItem("ayax_jornadas_db") || "[]");
-  const idx = dbJornadas.findIndex((j) => j.id === id);
-  if (idx === -1) return;
-  const direccionFin = (dirFinInput?.value || "").trim() || dbJornadas[idx].direccion || "Pereira, Risaralda";
-  if (!direccionFin) {
-    alert("Debes indicar la dirección donde terminó la jornada.");
-    return;
-  }
-  const obtenerImagenFinStamped = () => new Promise((resolve) => {
-    if (fotoFinStamped) {
-      resolve(fotoFinStamped);
+
+  try {
+    asegurarCampoDireccionCierre();
+
+    const id = String(document.getElementById("cierre-jornada-id")?.value || "").trim();
+    const horaFin = String(document.getElementById("jornada-hora-fin")?.value || "").trim() || horaActualHHMM();
+    const dirFinInput = document.getElementById("jornada-direccion-fin");
+    const fileFin = document.getElementById("foto-fin-file")?.files?.[0];
+
+    if (!id) {
+      alert("No se encontró la jornada que deseas cerrar. La apertura se conserva.");
       return;
     }
-    const jActiva = dbJornadas[idx];
-    estamparFotoJornada(
-      fileFin,
-      "canvas-fin-preview",
-      [
-        "AYAX GRÚAS · CIERRE DE DÍA",
-        `Cliente: ${jActiva.cliente}`,
-        `Fecha: ${formatearFechaDDMMAAAA(jActiva.fecha)} | Hora Fin: ${horaFin}`,
-        `Ubicación Cierre: ${direccionFin}`
-      ],
-      (url) => resolve(url)
+
+    if (!fileFin && !fotoFinStamped) {
+      alert("Debes adjuntar la foto de finalización.");
+      return;
+    }
+
+    const dbJornadas = JSON.parse(localStorage.getItem("ayax_jornadas_db") || "[]");
+    const idx = dbJornadas.findIndex((j) => String(j.id) === id);
+
+    if (idx === -1) {
+      alert("No se encontró la apertura guardada. No se eliminó ningún registro.");
+      return;
+    }
+
+    if (dbJornadas[idx].estado === "cerrada") {
+      alert("Esta jornada ya aparece cerrada. No se volverá a procesar.");
+      renderVistaJornada();
+      return;
+    }
+
+    const direccionFin =
+      String(dirFinInput?.value || "").trim() ||
+      dbJornadas[idx].direccion ||
+      "Pereira, Risaralda";
+
+    if (!direccionFin) {
+      alert("Debes indicar la dirección donde terminó la jornada.");
+      return;
+    }
+
+    const obtenerImagenFinStamped = () => new Promise((resolve, reject) => {
+      if (fotoFinStamped) {
+        resolve(fotoFinStamped);
+        return;
+      }
+
+      if (!fileFin) {
+        reject(new Error("Falta la fotografía de finalización."));
+        return;
+      }
+
+      const temporizador = setTimeout(
+        () => reject(new Error("La fotografía tardó demasiado en procesarse. Intenta nuevamente.")),
+        30000
+      );
+
+      try {
+        const jActiva = dbJornadas[idx];
+        estamparFotoJornada(
+          fileFin,
+          "canvas-fin-preview",
+          [
+            "AYAX GRÚAS · CIERRE DE DÍA",
+            `Cliente: ${jActiva.cliente}`,
+            `Fecha: ${formatearFechaDDMMAAAA(jActiva.fecha)} | Hora Fin: ${horaFin}`,
+            `Ubicación Cierre: ${direccionFin}`
+          ],
+          (url) => {
+            clearTimeout(temporizador);
+            if (url) resolve(url);
+            else reject(new Error("No fue posible procesar la fotografía."));
+          }
+        );
+      } catch (error) {
+        clearTimeout(temporizador);
+        reject(error);
+      }
+    });
+
+    const imgFinUrl = await obtenerImagenFinStamped();
+    if (!imgFinUrl) throw new Error("No se pudo obtener la fotografía de cierre.");
+
+    const almuerzoRaw = parseFloat(document.getElementById("jornada-almuerzo-min")?.value ?? "0");
+    const almuerzoMin = Number.isFinite(almuerzoRaw) && almuerzoRaw > 0 ? almuerzoRaw : 0;
+
+    // Se vuelve a leer la base justo antes de guardar para no trabajar sobre una copia vieja.
+    const dbActual = JSON.parse(localStorage.getItem("ayax_jornadas_db") || "[]");
+    const idxActual = dbActual.findIndex((j) => String(j.id) === id);
+
+    if (idxActual === -1) {
+      alert("La apertura ya no está disponible en el almacenamiento local. No se modificó ningún otro registro.");
+      return;
+    }
+
+    const jornadaActual = dbActual[idxActual];
+    if (jornadaActual.estado === "cerrada") {
+      alert("Esta jornada ya fue cerrada desde otra sesión o intento.");
+      renderVistaJornada();
+      return;
+    }
+
+    const jornadaCerrada = {
+      ...jornadaActual,
+      horaFin,
+      direccionFin,
+      fotoFin: imgFinUrl,
+      almuerzoMin,
+      observaciones: document.getElementById("jornada-observaciones")?.value.trim() || "",
+      fotosNovedades: fotosNovedadesStamped.map((f) => f.url),
+      mesClave: obtenerClaveMes(jornadaActual.fecha),
+      estado: "cerrada",
+      calculo: calcularJornadaLaboral(
+        jornadaActual.fecha,
+        jornadaActual.horaInicio,
+        horaFin,
+        almuerzoMin,
+        jornadaActual.salario
+      ),
+      fechaCierreLocal: new Date().toISOString()
+    };
+
+    dbActual[idxActual] = jornadaCerrada;
+
+    // PUNTO CRÍTICO: primero se confirma el cierre en el dispositivo.
+    // La apertura nunca se borra si falla Drive, Neon o la conexión.
+    localStorage.setItem("ayax_jornadas_db", JSON.stringify(dbActual));
+    marcarJornadaPendienteSync(id);
+
+    if (ultimaJornadaAbiertaId === id) ultimaJornadaAbiertaId = null;
+
+    fotoFinStamped = "";
+    document.getElementById("panel-cierre-jornada")?.classList.add("hidden");
+    form?.reset();
+    fotosNovedadesStamped = [];
+    renderThumbsNovedades();
+    renderVistaJornada();
+    switchTab("diasRegistrados");
+
+    // La sincronización se ejecuta en segundo plano. No bloquea el cierre
+    // ni puede revertir la jornada cerrada con una apertura antigua.
+    guardarJornadaEnNube(jornadaCerrada).catch((error) => {
+      console.warn("El cierre quedó guardado localmente; sincronización pendiente:", error);
+    });
+
+    alert("Jornada cerrada y cálculo guardado en este dispositivo. El envío a Contabilidad se sincronizará automáticamente.");
+  } catch (error) {
+    console.error("Error al cerrar la jornada:", error);
+    alert(
+      "No fue posible completar el cierre. La apertura se conserva y puedes intentarlo nuevamente.\n\nDetalle: " +
+      (error?.message || "Error inesperado")
     );
-  });
-  const imgFinUrl = await obtenerImagenFinStamped();
-  const almuerzoRaw = parseFloat(document.getElementById("jornada-almuerzo-min")?.value ?? "0");
-  const almuerzoMin = Number.isFinite(almuerzoRaw) && almuerzoRaw > 0 ? almuerzoRaw : 0;
-  const j = { ...dbJornadas[idx] };
-  j.horaFin = horaFin;
-  j.direccionFin = direccionFin;
-  j.fotoFin = imgFinUrl;
-  j.almuerzoMin = almuerzoMin;
-  j.observaciones = document.getElementById("jornada-observaciones").value.trim();
-  j.fotosNovedades = fotosNovedadesStamped.map((f) => f.url);
-  j.mesClave = obtenerClaveMes(j.fecha);
-  j.estado = "cerrada";
-  j.calculo = calcularJornadaLaboral(j.fecha, j.horaInicio, horaFin, almuerzoMin, j.salario);
-  dbJornadas[idx] = j;
-  localStorage.setItem("ayax_jornadas_db", JSON.stringify(dbJornadas));
-  await guardarJornadaEnNube(j);
-  const actualizadaLocal = JSON.parse(localStorage.getItem("ayax_jornadas_db") || "[]").find((item) => String(item.id) === String(id)) || j;
-  if (!esUrlRemotaDrive(actualizadaLocal.fotoFin)) {
-    alert("⚠️ La jornada quedó guardada, pero la foto de cierre no alcanzó a subir a Google Drive en este momento. Se reintentará automáticamente al tener conexión; por ahora se conserva localmente.");
+  } finally {
+    cierreJornadaEnProceso = false;
+    if (boton) {
+      boton.disabled = false;
+      boton.textContent = textoOriginalBoton;
+    }
   }
-  if (ultimaJornadaAbiertaId === id) {
-    ultimaJornadaAbiertaId = null;
-  }
-  fotoFinStamped = "";
-  document.getElementById("panel-cierre-jornada").classList.add("hidden");
-  document.getElementById("form-cierre-jornada").reset();
-  fotosNovedadesStamped = [];
-  renderThumbsNovedades();
-  renderVistaJornada();
-  switchTab("diasRegistrados");
 }
 function renderTarjetaDiaCerrado(j) {
   const usuarioActivo = JSON.parse(localStorage.getItem("usuario_activo") || "null");
@@ -4667,36 +4776,109 @@ function generatePDFReport() {
 // ==========================================
 // SINCRONIZACIÓN CON NEON (POSTGRESQL) Y DRIVE
 // ==========================================
-async function guardarJornadaEnNube(jornada) {
+async function ejecutarGuardadoJornadaEnNube(jornada) {
   if (!jornada || !jornada.id) return;
-  marcarJornadaPendienteSync(jornada.id);
+
   let jornadaConFotos = { ...jornada };
+
   if (navigator.onLine) {
     try {
       jornadaConFotos = await resolverFotosJornadaParaDrive(jornada);
+
+      // No permitir que una subida iniciada desde una apertura antigua
+      // sobrescriba el cierre más reciente guardado en el dispositivo.
       const dbLocal = JSON.parse(localStorage.getItem("ayax_jornadas_db") || "[]");
       const idxLocal = dbLocal.findIndex((item) => String(item.id) === String(jornada.id));
+
       if (idxLocal !== -1) {
-        dbLocal[idxLocal] = { ...dbLocal[idxLocal], ...jornadaConFotos };
+        const actual = dbLocal[idxLocal];
+        const fusionada = { ...jornadaConFotos, ...actual };
+
+        // Incorporar URL de Drive solo si la foto local sigue siendo
+        // exactamente la misma que se envió a subir.
+        ["fotoInicio", "fotoFin"].forEach((campo) => {
+          if (
+            actual[campo] === jornada[campo] &&
+            jornadaConFotos[campo] &&
+            jornadaConFotos[campo] !== jornada[campo]
+          ) {
+            fusionada[campo] = jornadaConFotos[campo];
+          }
+        });
+
+        if (Array.isArray(actual.fotosNovedades) && Array.isArray(jornadaConFotos.fotosNovedades)) {
+          fusionada.fotosNovedades = actual.fotosNovedades.map((foto, i) => {
+            const original = jornada.fotosNovedades?.[i];
+            const subida = jornadaConFotos.fotosNovedades[i];
+            return foto === original && subida ? subida : foto;
+          });
+        }
+
+        dbLocal[idxLocal] = fusionada;
         localStorage.setItem("ayax_jornadas_db", JSON.stringify(dbLocal));
+        jornadaConFotos = fusionada;
       }
     } catch (errDrive) {
-      console.warn("Error resolviendo fotos hacia Drive:", errDrive);
+      console.warn("Error resolviendo fotos hacia Drive; se conserva la copia local:", errDrive);
     }
   }
-  const payload = prepararPayloadLigeroParaNeon(jornadaConFotos);
+
   if (!navigator.onLine) return;
+
+  const payload = prepararPayloadLigeroParaNeon(jornadaConFotos);
+
   try {
     const resp = await fetch("/api/jornadas", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload)
     });
-    if (resp.ok) {
+
+    if (!resp.ok) {
+      console.warn("Neon no confirmó el guardado de la jornada:", resp.status);
+      return;
+    }
+
+    // Solo retirar de la cola si el servidor recibió el estado que sigue
+    // vigente localmente. Un POST viejo de apertura no puede limpiar la cola
+    // de un cierre que ya se guardó después.
+    const dbFinal = JSON.parse(localStorage.getItem("ayax_jornadas_db") || "[]");
+    const vigente = dbFinal.find((item) => String(item.id) === String(jornada.id));
+
+    if (
+      vigente &&
+      vigente.estado === payload.estado &&
+      String(vigente.horaFin || "") === String(payload.horaFin || "") &&
+      String(vigente.fechaCierreLocal || "") === String(payload.fechaCierreLocal || "")
+    ) {
       desmarcarJornadaPendienteSync(jornada.id);
     }
   } catch (err) {
     console.warn("Sin red o error al sincronizar jornada con Neon:", err);
+  }
+}
+
+async function guardarJornadaEnNube(jornada) {
+  if (!jornada || !jornada.id) return;
+
+  const id = String(jornada.id);
+  marcarJornadaPendienteSync(id);
+
+  // Serializar los envíos por jornada: primero termina la apertura y después
+  // se envía el cierre, evitando que una petición antigua llegue de última.
+  const anterior = colaSyncJornadas.get(id) || Promise.resolve();
+  const trabajo = anterior
+    .catch(() => {})
+    .then(() => ejecutarGuardadoJornadaEnNube(jornada));
+
+  colaSyncJornadas.set(id, trabajo);
+
+  try {
+    await trabajo;
+  } finally {
+    if (colaSyncJornadas.get(id) === trabajo) {
+      colaSyncJornadas.delete(id);
+    }
   }
 }
 async function subirJornadasPendientes() {
@@ -4766,9 +4948,10 @@ async function sincronizarJornadasDesdeNube(callbackRender) {
       const novedadesFinal = (Array.isArray(r.fotosNovedades) && r.fotosNovedades.some(esUrlRemotaDrive))
         ? r.fotosNovedades
         : (loc?.fotosNovedades?.length ? loc.fotosNovedades : (r.fotosNovedades || []));
+      const conservarCierreLocal = loc?.estado === "cerrada" && r.estado !== "cerrada";
       mapaCombinado.set(String(r.id), {
-        ...loc,
-        ...r,
+        ...(conservarCierreLocal ? r : loc),
+        ...(conservarCierreLocal ? loc : r),
         fotoInicio: fotoInicioFinal,
         fotoFin: fotoFinFinal,
         fotosNovedades: novedadesFinal
@@ -4789,4 +4972,3 @@ async function sincronizarJornadasDesdeNube(callbackRender) {
     callbackRender();
   }
 }
-
