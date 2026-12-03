@@ -28,6 +28,21 @@ export default async function handler(req, res) {
   try {
     if (!tablaVerificada) {
       await pool.query("ALTER TABLE jornadas ADD COLUMN IF NOT EXISTS direccion_fin TEXT");
+      await pool.query(`
+        CREATE TABLE IF NOT EXISTS jornadas_auditoria (
+          id BIGSERIAL PRIMARY KEY,
+          jornada_id TEXT NOT NULL,
+          empleado_id TEXT,
+          empleado_nombre TEXT,
+          usuario_nombre TEXT NOT NULL,
+          usuario_identificador TEXT,
+          usuario_rol TEXT,
+          motivo TEXT NOT NULL,
+          valores_anteriores JSONB NOT NULL,
+          valores_nuevos JSONB NOT NULL,
+          creado_en TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        )
+      `);
       tablaVerificada = true;
     }
 
@@ -131,6 +146,60 @@ export default async function handler(req, res) {
 
       const result = await pool.query(sql, values);
       return res.status(200).json({ ok: true, jornada: result.rows[0] });
+    }
+
+    // CORREGIR JORNADA CERRADA + HISTORIAL DE AUDITORÍA
+    if (req.method === "PATCH") {
+      const j = req.body || {};
+      const motivo = String(j.motivoEdicion || "").trim();
+      const usuario = j.usuarioEdicion || {};
+      const almuerzo = Number(j.almuerzoMin);
+      if (!j.id || !j.horaInicio || !j.horaFin || !Number.isInteger(almuerzo) ||
+          almuerzo < 0 || almuerzo > 720 || !motivo || !String(usuario.nombre || "").trim()) {
+        return res.status(400).json({ error: "Faltan datos válidos para la corrección." });
+      }
+      const client = await pool.connect();
+      try {
+        await client.query("BEGIN");
+        const consulta = await client.query("SELECT * FROM jornadas WHERE id = $1 FOR UPDATE", [String(j.id)]);
+        if (!consulta.rows.length) {
+          await client.query("ROLLBACK");
+          return res.status(404).json({ error: "No se encontró la jornada." });
+        }
+        const anterior = consulta.rows[0];
+        if (anterior.estado !== "cerrada") {
+          await client.query("ROLLBACK");
+          return res.status(409).json({ error: "Solo se pueden editar jornadas cerradas." });
+        }
+        const calculoJson = j.calculo && typeof j.calculo === "object" ? JSON.stringify(j.calculo) : null;
+        const actualizada = await client.query(`
+          UPDATE jornadas
+          SET hora_inicio = $2, hora_fin = $3, almuerzo_min = $4,
+              calculo = $5::jsonb, updated_at = NOW()
+          WHERE id = $1
+          RETURNING *
+        `, [String(j.id), String(j.horaInicio), String(j.horaFin), almuerzo, calculoJson]);
+        const nueva = actualizada.rows[0];
+        await client.query(`
+          INSERT INTO jornadas_auditoria (
+            jornada_id, empleado_id, empleado_nombre, usuario_nombre,
+            usuario_identificador, usuario_rol, motivo, valores_anteriores, valores_nuevos
+          ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9::jsonb)
+        `, [
+          String(j.id), String(anterior.empleado_id || ""), String(anterior.empleado_nombre || ""),
+          String(usuario.nombre).trim(), String(usuario.identificador || ""), String(usuario.rol || ""),
+          motivo,
+          JSON.stringify({ hora_inicio: anterior.hora_inicio, hora_fin: anterior.hora_fin, almuerzo_min: anterior.almuerzo_min, calculo: anterior.calculo }),
+          JSON.stringify({ hora_inicio: nueva.hora_inicio, hora_fin: nueva.hora_fin, almuerzo_min: nueva.almuerzo_min, calculo: nueva.calculo })
+        ]);
+        await client.query("COMMIT");
+        return res.status(200).json({ ok: true, jornada: nueva });
+      } catch (error) {
+        await client.query("ROLLBACK");
+        throw error;
+      } finally {
+        client.release();
+      }
     }
 
     // ELIMINAR JORNADA
