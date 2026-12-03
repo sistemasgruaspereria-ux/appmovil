@@ -10,7 +10,11 @@ let tablaVerificada = false;
 function sanitizarUrlFoto(valor) {
   if (!valor || typeof valor !== "string") return null;
   const limpia = valor.trim();
-  if (limpia.startsWith("http://") || limpia.startsWith("https://")) {
+  if (
+    limpia.startsWith("http://") ||
+    limpia.startsWith("https://") ||
+    limpia.startsWith("data:image/")
+  ) {
     return limpia;
   }
   return null;
@@ -27,6 +31,7 @@ export default async function handler(req, res) {
       tablaVerificada = true;
     }
 
+    // CONSULTAR JORNADAS
     if (req.method === "GET") {
       const { empleadoId, estado } = req.query;
       let query = "SELECT * FROM jornadas WHERE 1=1";
@@ -47,6 +52,7 @@ export default async function handler(req, res) {
       return res.status(200).json(result.rows);
     }
 
+    // CREAR / GUARDAR / CERRAR JORNADA VIA POST
     if (req.method === "POST") {
       const j = req.body || {};
       if (!j.id || !j.empleadoId || !j.fecha || !j.cliente || !j.direccion || !j.horaInicio) {
@@ -56,8 +62,10 @@ export default async function handler(req, res) {
       const fotosNovNormalizadas = Array.isArray(j.fotosNovedades)
         ? j.fotosNovedades.map(sanitizarUrlFoto).filter(Boolean)
         : [];
+
       const calculoNormalizado =
         j.calculo && typeof j.calculo === "object" ? JSON.stringify(j.calculo) : null;
+
       const salarioGuardar = Number(j.salario) > 0 ? Number(j.salario) : 1753000;
       const fotoInicioUrl = sanitizarUrlFoto(j.fotoInicio);
       const fotoFinUrl = sanitizarUrlFoto(j.fotoFin);
@@ -125,6 +133,7 @@ export default async function handler(req, res) {
       return res.status(200).json({ ok: true, jornada: result.rows[0] });
     }
 
+    // ELIMINAR JORNADA
     if (req.method === "DELETE") {
       const id = req.query?.id || req.body?.id;
       if (!id) {
