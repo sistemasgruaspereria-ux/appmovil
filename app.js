@@ -1,3 +1,4 @@
+
 // ==========================================
 // CONFIGURACIÓN, ROLES Y LEGISLACIÓN COLOMBIA
 // ==========================================
@@ -3149,6 +3150,7 @@ async function guardarCierreJornada() {
     };
 
     dbActual[idxActual] = jornadaCerrada;
+    recalcularCalculosJornadas(dbActual);
 
     // PUNTO CRÍTICO: primero se confirma el cierre en el dispositivo.
     // La apertura nunca se borra si falla Drive, Neon o la conexión.
@@ -3378,29 +3380,44 @@ function normalizarCalculoJornada(jornada, calculoRaw) {
     totalHorasConceptos: Number((extras + recargos).toFixed(2))
   };
 }
-function calcularJornadaLaboral(fechaStr, horaInicioStr, horaFinStr, almuerzoMinutos, salarioMensual) {
-  const [y, m, d] = String(fechaStr || "").split("-").map(Number);
+function obtenerInicioSemanaLaboral(fechaStr) {
+  const [y, m, d] = String(fechaStr || "").slice(0, 10).split("-").map(Number);
+  const fecha = new Date(y, (m || 1) - 1, d || 1);
+  const dia = fecha.getDay();
+  fecha.setDate(fecha.getDate() - (dia === 0 ? 6 : dia - 1));
+  return `${fecha.getFullYear()}-${String(fecha.getMonth() + 1).padStart(2, "0")}-${String(fecha.getDate()).padStart(2, "0")}`;
+}
+
+/**
+ * Calcula una jornada dentro de la distribución flexible acordada:
+ * máximo 9 horas ordinarias por día y máximo 42 ordinarias de lunes a sábado.
+ * El domingo y los festivos se liquidan como descanso obligatorio/festivo.
+ * horasOrdinariasPreviasSemana permite clasificar correctamente el turno
+ * según las jornadas cerradas anteriores del mismo trabajador y semana.
+ */
+function calcularJornadaLaboral(
+  fechaStr,
+  horaInicioStr,
+  horaFinStr,
+  almuerzoMinutos,
+  salarioMensual,
+  horasOrdinariasPreviasSemana = 0
+) {
+  const [y, m, d] = String(fechaStr || "").slice(0, 10).split("-").map(Number);
   const [hI, minI] = String(horaInicioStr || "00:00").split(":").map(Number);
   const [hF, minF] = String(horaFinStr || "00:00").split(":").map(Number);
   const inicio = new Date(y, (m || 1) - 1, d || 1, hI || 0, minI || 0, 0);
   const fin = new Date(y, (m || 1) - 1, d || 1, hF || 0, minF || 0, 0);
-  if (fin < inicio) {
-    fin.setDate(fin.getDate() + 1);
-  }
-  const diaSemanaInicio = inicio.getDay();
-  // Lunes (1) a Jueves (4): 8.5h | Viernes (5): 8.0h | Sábado (6): 8.5h | Domingo (0): 0.0h
-  let jornadaOrdinariaDia = 8.5;
-  if (diaSemanaInicio === 5) jornadaOrdinariaDia = 8.0;
-  if (diaSemanaInicio === 0) jornadaOrdinariaDia = 0.0;
+  if (fin < inicio) fin.setDate(fin.getDate() + 1);
 
-  const totalBrutoHoras = Math.max(0, (fin - inicio) / (1000 * 60 * 60));
-  const descansoMinVal = Number(almuerzoMinutos);
-  const descansoMinutos = Number.isFinite(descansoMinVal) && descansoMinVal > 0 ? descansoMinVal : 0;
-  const descansoHoras = Math.min(totalBrutoHoras, descansoMinutos / 60);
-  const horasNetas = Math.max(0, totalBrutoHoras - descansoHoras);
-
-  const festivosSet =
-    typeof FESTIVOS_COLOMBIA !== "undefined" && FESTIVOS_COLOMBIA ? FESTIVOS_COLOMBIA : new Set();
+  const totalMinutos = Math.max(0, Math.round((fin - inicio) / 60000));
+  const descansoRaw = Number(almuerzoMinutos);
+  const descansoMinutos = Number.isFinite(descansoRaw) && descansoRaw > 0
+    ? Math.min(totalMinutos, Math.round(descansoRaw)) : 0;
+  const minutosEfectivos = Math.max(0, totalMinutos - descansoMinutos);
+  const horasNetas = minutosEfectivos / 60;
+  const festivosSet = typeof FESTIVOS_COLOMBIA !== "undefined" && FESTIVOS_COLOMBIA
+    ? FESTIVOS_COLOMBIA : new Set();
 
   let heDiurna = 0;
   let heNocturna = 0;
@@ -3409,73 +3426,75 @@ function calcularJornadaLaboral(fechaStr, horaInicioStr, horaFinStr, almuerzoMin
   let recNoctDom = 0;
   let hedDominical = 0;
   let henDominical = 0;
-
-  // Descontamos el descanso al final del turno para conservar las horas netas reales laboradas
-  const minutosTotales = Math.max(0, Math.round((fin - inicio) / (1000 * 60)));
-  const minutosDescanso = Math.min(minutosTotales, Math.round(descansoMinutos));
-  const minutosEfectivos = Math.max(0, minutosTotales - minutosDescanso);
-
-  let horasEfectivasAcumuladas = 0;
+  let horasOrdinariasSemana = 0;
+  let horasOrdinariasDia = 0;
   let minutosProcesados = 0;
-  const pasoMs = 60 * 1000;
   let cursor = new Date(inicio);
+  let horasSemana = Math.max(0, Number(horasOrdinariasPreviasSemana) || 0);
+  const diaInicio = inicio.getDay();
+  const jornadaOrdinariaDia = diaInicio === 0 ? 0 : 9;
 
+  // El almuerzo se descuenta del final del turno, tal como lo registra hoy la app.
   while (cursor < fin && minutosProcesados < minutosEfectivos) {
-    const siguiente = new Date(Math.min(cursor.getTime() + pasoMs, fin.getTime()));
-    const duracionMin = (siguiente - cursor) / (1000 * 60);
-    const duracionHoras = duracionMin / 60;
-    const diaSemanaCursor = cursor.getDay();
-    const yC = cursor.getFullYear();
-    const mC = String(cursor.getMonth() + 1).padStart(2, "0");
-    const dC = String(cursor.getDate()).padStart(2, "0");
-    const fechaCursorStr = `${yC}-${mC}-${dC}`;
-    const esDomFest = diaSemanaCursor === 0 || festivosSet.has(fechaCursorStr);
+    const siguiente = new Date(Math.min(cursor.getTime() + 60000, fin.getTime()));
+    const horas = (siguiente - cursor) / 3600000;
+    const fechaCursor = `${cursor.getFullYear()}-${String(cursor.getMonth() + 1).padStart(2, "0")}-${String(cursor.getDate()).padStart(2, "0")}`;
+    const diaSemana = cursor.getDay();
+    const esDescansoOFestivo = diaSemana === 0 || festivosSet.has(fechaCursor);
     const horaDecimal = cursor.getHours() + cursor.getMinutes() / 60;
     const esNocturna = horaDecimal >= 19 || horaDecimal < 6;
-    const superaJornada = horasEfectivasAcumuladas + 1e-9 >= jornadaOrdinariaDia;
+    const superaLimiteDiario = horasOrdinariasDia >= 9 - 1e-9;
 
-    if (esDomFest) {
-      if (!superaJornada) {
-        if (esNocturna) recNoctDom += duracionHoras;
-        else recDominical += duracionHoras;
-      } else {
-        if (esNocturna) henDominical += duracionHoras;
-        else hedDominical += duracionHoras;
+    if (esDescansoOFestivo) {
+      // El recargo por descanso/festivo aplica a todas las horas laboradas.
+      if (esNocturna) recNoctDom += horas;
+      else recDominical += horas;
+      // Si además excede el máximo diario flexible, se agrega el componente extra.
+      if (superaLimiteDiario) {
+        if (esNocturna) henDominical += horas;
+        else hedDominical += horas;
       }
+    } else if (superaLimiteDiario || horasSemana >= 42 - 1e-9) {
+      if (esNocturna) heNocturna += horas;
+      else heDiurna += horas;
     } else {
-      if (superaJornada) {
-        if (esNocturna) heNocturna += duracionHoras;
-        else heDiurna += duracionHoras;
-      } else if (esNocturna) {
-        recNocturno += duracionHoras;
-      }
+      if (esNocturna) recNocturno += horas;
+      horasOrdinariasSemana += horas;
+      horasSemana += horas;
     }
 
-    horasEfectivasAcumuladas += duracionHoras;
-    minutosProcesados += duracionMin;
+    horasOrdinariasDia += horas;
+    minutosProcesados += (siguiente - cursor) / 60000;
     cursor = siguiente;
   }
 
-  const divisor =
-    typeof DIVISOR_MENSUAL === "number" && DIVISOR_MENSUAL > 0 ? DIVISOR_MENSUAL : 210;
+  const divisor = typeof DIVISOR_MENSUAL === "number" && DIVISOR_MENSUAL > 0 ? DIVISOR_MENSUAL : 210;
   const salarioBase = Number(salarioMensual) > 0 ? Number(salarioMensual) : SALARIO_BASE_DEFAULT;
   const valorHoraOrd = salarioBase / divisor;
+  // En 2026 el recargo por descanso obligatorio/festivo es 90%.
+  // El recargo nocturno de descanso (90% + 35%) se liquida en recNoctDom.
+  // Si además es extra, se adiciona solo la diferencia para no duplicar recargos.
   const valorExtrasYRecargos =
     heDiurna * valorHoraOrd * 1.25 +
     heNocturna * valorHoraOrd * 1.75 +
     recNocturno * valorHoraOrd * 0.35 +
     recDominical * valorHoraOrd * 0.90 +
     recNoctDom * valorHoraOrd * 1.25 +
-    hedDominical * valorHoraOrd * 1.25 +
-    henDominical * valorHoraOrd * 1.75;
+    hedDominical * valorHoraOrd * 0.25 +
+    henDominical * valorHoraOrd * 0.40;
+
   const totalHorasExtras = Number((heDiurna + heNocturna + hedDominical + henDominical).toFixed(2));
   const totalHorasRecargos = Number((recNocturno + recDominical + recNoctDom).toFixed(2));
   const totalHorasConceptos = Number((totalHorasExtras + totalHorasRecargos).toFixed(2));
 
   return {
-    esDomingoOFestivo: diaSemanaInicio === 0 || festivosSet.has(fechaStr),
+    esDomingoOFestivo: diaInicio === 0 || festivosSet.has(String(fechaStr).slice(0, 10)),
     jornadaOrdinariaDia,
-    descansoMinutos: minutosDescanso,
+    limiteDiarioFlexible: 9,
+    limiteSemanalOrdinario: 42,
+    horasOrdinariasPreviasSemana: Number((Math.max(0, Number(horasOrdinariasPreviasSemana) || 0)).toFixed(2)),
+    horasOrdinariasSemana: Number(horasOrdinariasSemana.toFixed(2)),
+    descansoMinutos,
     horasNetas: Number(horasNetas.toFixed(2)),
     heDiurna: Number(heDiurna.toFixed(2)),
     heNocturna: Number(heNocturna.toFixed(2)),
@@ -3490,6 +3509,40 @@ function calcularJornadaLaboral(fechaStr, horaInicioStr, horaFinStr, almuerzoMin
     valorPagar: Math.round(valorExtrasYRecargos)
   };
 }
+
+/** Recalcula todas las jornadas cerradas por empleado y semana. */
+function recalcularCalculosJornadas(dbJornadas) {
+  if (!Array.isArray(dbJornadas)) return dbJornadas;
+  const grupos = new Map();
+  dbJornadas.forEach((j) => {
+    if (!j || j.estado !== "cerrada" || !j.fecha || !j.horaInicio || !j.horaFin) return;
+    const empleado = String(j.empleadoId || "sin-empleado");
+    const semana = obtenerInicioSemanaLaboral(j.fecha);
+    const clave = `${empleado}|${semana}`;
+    if (!grupos.has(clave)) grupos.set(clave, []);
+    grupos.get(clave).push(j);
+  });
+
+  grupos.forEach((jornadas) => {
+    jornadas.sort((a, b) => {
+      const fechaHoraA = `${a.fecha}T${a.horaInicio || "00:00"}`;
+      const fechaHoraB = `${b.fecha}T${b.horaInicio || "00:00"}`;
+      return fechaHoraA.localeCompare(fechaHoraB) || String(a.id).localeCompare(String(b.id));
+    });
+    let acumuladoOrdinario = 0;
+    jornadas.forEach((j) => {
+      const almuerzo = Number(j.almuerzoMin ?? j.almuerzo_min ?? j.calculo?.descansoMinutos ?? 0) || 0;
+      const salario = Number(j.salario) > 0 ? Number(j.salario) : SALARIO_BASE_DEFAULT;
+      const calculo = calcularJornadaLaboral(
+        String(j.fecha).slice(0, 10), j.horaInicio, j.horaFin, almuerzo, salario, acumuladoOrdinario
+      );
+      j.calculo = calculo;
+      acumuladoOrdinario += Number(calculo.horasOrdinariasSemana || 0);
+    });
+  });
+  return dbJornadas;
+}
+
 // ==========================================
 // MÓDULO CONTABILIDAD (REPORTE DE HORARIOS CUMPLIDOS Y NÓMINA)
 // ==========================================
@@ -4964,6 +5017,7 @@ async function sincronizarJornadasDesdeNube(callbackRender) {
       }
     });
     const combinadas = Array.from(mapaCombinado.values());
+    recalcularCalculosJornadas(combinadas);
     localStorage.setItem("ayax_jornadas_db", JSON.stringify(combinadas));
   } catch (err) {
     console.warn("Error al consultar /api/jornadas:", err);
