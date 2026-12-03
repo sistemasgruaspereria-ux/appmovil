@@ -3577,7 +3577,10 @@ function renderReporteContabilidad() {
   }).sort((a, b) => a.fecha.localeCompare(b.fecha));
   const porEmpleado = {};
   filtradas.forEach((j) => {
-    if (!porEmpleado[j.empleadoId]) porEmpleado[j.empleadoId] = { nombre: j.empleadoNombre, filas: [] };
+    const usuarioEmpleado = getDBUsers().find((u) => String(u.phone) === String(j.empleadoId));
+    const nombreEmpleado = j.empleadoNombre || usuarioEmpleado?.name || j.empleadoId || "Empleado";
+    if (!porEmpleado[j.empleadoId]) porEmpleado[j.empleadoId] = { nombre: nombreEmpleado, filas: [] };
+    j.empleadoNombre = nombreEmpleado;
     porEmpleado[j.empleadoId].filas.push(j);
   });
   const thead = document.getElementById("thead-contabilidad");
@@ -3627,7 +3630,7 @@ function renderReporteContabilidad() {
         ultimoReporteFilasConta.push({
           tipo: "registro",
           fecha: f.fecha,
-          empleado: f.empleadoNombre,
+          empleado: f.empleadoNombre || getDBUsers().find((u) => String(u.phone) === String(f.empleadoId))?.name || f.empleadoId || "Empleado",
           cliente: f.cliente,
           direccion: f.direccionFin || f.direccion,
           horaInicio: f.horaInicio,
@@ -3640,7 +3643,7 @@ function renderReporteContabilidad() {
         const tr = document.createElement("tr");
         tr.innerHTML = `
           <td>${f.fecha}</td>
-          <td>${f.empleadoNombre}</td>
+          <td>${f.empleadoNombre || getDBUsers().find((u) => String(u.phone) === String(f.empleadoId))?.name || f.empleadoId || "Empleado"}</td>
           <td>${f.cliente}</td>
           <td>${f.direccionFin || f.direccion}</td>
           <td>${f.horaInicio}</td>
@@ -3716,7 +3719,7 @@ function renderReporteContabilidad() {
         ultimoReporteFilasConta.push({
           tipo: "registro",
           fecha: f.fecha,
-          empleado: f.empleadoNombre,
+          empleado: f.empleadoNombre || getDBUsers().find((u) => String(u.phone) === String(f.empleadoId))?.name || f.empleadoId || "Empleado",
           cliente: f.cliente,
           direccion: f.direccionFin || f.direccion,
           horaInicio: f.horaInicio,
@@ -3737,7 +3740,7 @@ function renderReporteContabilidad() {
         const tr = document.createElement("tr");
         tr.innerHTML = `
           <td>${f.fecha}</td>
-          <td>${f.empleadoNombre}</td>
+          <td>${f.empleadoNombre || getDBUsers().find((u) => String(u.phone) === String(f.empleadoId))?.name || f.empleadoId || "Empleado"}</td>
           <td>${f.cliente}</td>
           <td>${f.direccionFin || f.direccion}</td>
           <td>${f.horaInicio}</td>
@@ -4947,24 +4950,46 @@ async function subirJornadasPendientes() {
   }
 }
 function normalizarJornadaRemota(j) {
-  const fechaStr = j.fecha ? String(j.fecha).slice(0, 10) : obtenerFechaLocalYYYYMMDD();
+  // Neon/PostgreSQL devuelve columnas en snake_case; la app trabaja en camelCase.
+  // Aceptamos ambos formatos para no romper datos locales ni registros antiguos.
+  const fechaRaw = j.fecha || j.fecha_jornada || "";
+  const fechaStr = fechaRaw ? String(fechaRaw).slice(0, 10) : obtenerFechaLocalYYYYMMDD();
+  const horaInicio = j.horaInicio ?? j.hora_inicio ?? "";
+  const horaFin = j.horaFin ?? j.hora_fin ?? null;
+  const empleadoIdRaw = j.empleadoId ?? j.empleado_id ?? j.phone ?? "";
+  const empleadoNombre = j.empleadoNombre ?? j.empleado_nombre ?? j.nombre_empleado ?? j.nombre ?? "";
   const almuerzoMin = Number(j.almuerzoMin ?? j.almuerzo_min ?? j.calculo?.descansoMinutos ?? 0) || 0;
   const salario = Number(j.salario) > 0 ? Number(j.salario) : SALARIO_BASE_DEFAULT;
-  const calculoNorm = j.estado === "cerrada" && j.horaInicio && j.horaFin
-    ? calcularJornadaLaboral(fechaStr, j.horaInicio, j.horaFin, almuerzoMin, salario)
-    : (j.calculo || null);
+  const calculoRaw = j.calculo ?? j.calculo_jornada ?? null;
+  const calculoObj = typeof calculoRaw === "string"
+    ? (() => { try { return JSON.parse(calculoRaw); } catch (_) { return null; } })()
+    : calculoRaw;
+  const estado = j.estado || "abierta";
+  const calculoNorm = estado === "cerrada" && horaInicio && horaFin
+    ? (calculoObj || calcularJornadaLaboral(fechaStr, horaInicio, horaFin, almuerzoMin, salario))
+    : (calculoObj || null);
+
   return {
     ...j,
-    id: String(j.id),
-    empleadoId: String(j.empleadoId),
-    fecha: fechaStr,
-    mesClave: j.mesClave || obtenerClaveMes(fechaStr),
-    direccionFin: j.direccionFin || j.direccion_fin || null,
-    almuerzoMin,
+    id: String(j.id ?? j.jornada_id ?? ""),
+    empleadoId: String(empleadoIdRaw),
+    empleadoNombre: String(empleadoNombre || empleadoIdRaw || "Empleado"),
     salario,
-    fotoInicio: normalizarUrlMedia(j.fotoInicio || ""),
-    fotoFin: normalizarUrlMedia(j.fotoFin || ""),
-    fotosNovedades: Array.isArray(j.fotosNovedades) ? j.fotosNovedades.map(normalizarUrlMedia) : [],
+    fecha: fechaStr,
+    mesClave: j.mesClave ?? j.mes_clave ?? obtenerClaveMes(fechaStr),
+    cliente: j.cliente ?? "",
+    direccion: j.direccion ?? "",
+    direccionFin: j.direccionFin ?? j.direccion_fin ?? null,
+    horaInicio,
+    horaFin,
+    almuerzoMin,
+    observaciones: j.observaciones ?? "",
+    estado,
+    fotoInicio: normalizarUrlMedia(j.fotoInicio ?? j.foto_inicio ?? ""),
+    fotoFin: normalizarUrlMedia(j.fotoFin ?? j.foto_fin ?? ""),
+    fotosNovedades: Array.isArray(j.fotosNovedades ?? j.fotos_novedades)
+      ? (j.fotosNovedades ?? j.fotos_novedades).map(normalizarUrlMedia)
+      : [],
     calculo: calculoNorm
   };
 }
@@ -5019,6 +5044,24 @@ async function sincronizarJornadasDesdeNube(callbackRender) {
     const combinadas = Array.from(mapaCombinado.values());
     recalcularCalculosJornadas(combinadas);
     localStorage.setItem("ayax_jornadas_db", JSON.stringify(combinadas));
+
+    // Si el recálculo semanal modifica jornadas que ya estaban en Neon,
+    // enviar únicamente esos cálculos actualizados para mantener ambos lados iguales.
+    const remotasPorId = new Map(remotas.map((item) => [String(item.id), item]));
+    const actualizacionesCalculo = combinadas.filter((j) => {
+      if (j.estado !== "cerrada" || !j.calculo) return false;
+      const remota = remotasPorId.get(String(j.id));
+      if (!remota) return false;
+      const calculoRemoto = remota.calculo ?? remota.calculo_jornada ?? null;
+      let calculoPrevio = calculoRemoto;
+      if (typeof calculoPrevio === "string") {
+        try { calculoPrevio = JSON.parse(calculoPrevio); } catch (_) { calculoPrevio = null; }
+      }
+      return JSON.stringify(calculoPrevio || {}) !== JSON.stringify(j.calculo || {});
+    });
+    for (const jornadaActualizada of actualizacionesCalculo) {
+      await guardarJornadaEnNube(jornadaActualizada);
+    }
   } catch (err) {
     console.warn("Error al consultar /api/jornadas:", err);
   }
