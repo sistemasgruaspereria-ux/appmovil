@@ -1,7 +1,7 @@
 // ==========================================
 // SERVICE WORKER — PORTAL DE OPERARIOS (AYAX - GRÚAS PEREIRA)
 // ==========================================
-const CACHE_NAME = 'ayax-gruas-cache-v44';
+const CACHE_NAME = 'ayax-gruas-cache-v45';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
@@ -64,4 +64,3 @@ self.addEventListener('fetch', (event) => {
       .catch(() => caches.match(event.request))
   );
 });
-
