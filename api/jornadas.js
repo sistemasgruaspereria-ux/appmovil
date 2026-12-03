@@ -5,12 +5,28 @@ const pool = new Pool({
   ssl: { rejectUnauthorized: false },
 });
 
+let tablaVerificada = false;
+
+function sanitizarUrlFoto(valor) {
+  if (!valor || typeof valor !== "string") return null;
+  const limpia = valor.trim();
+  if (limpia.startsWith("http://") || limpia.startsWith("https://")) {
+    return limpia;
+  }
+  return null;
+}
+
 export default async function handler(req, res) {
   if (!process.env.DATABASE_URL) {
     return res.status(500).json({ error: "Falta configurar DATABASE_URL en Vercel" });
   }
 
   try {
+    if (!tablaVerificada) {
+      await pool.query("ALTER TABLE jornadas ADD COLUMN IF NOT EXISTS direccion_fin TEXT");
+      tablaVerificada = true;
+    }
+
     if (req.method === "GET") {
       const { empleadoId, estado } = req.query;
       let query = "SELECT * FROM jornadas WHERE 1=1";
@@ -37,22 +53,30 @@ export default async function handler(req, res) {
         return res.status(400).json({ error: "Faltan campos obligatorios de la jornada" });
       }
 
-      const fotosNovNormalizadas = Array.isArray(j.fotosNovedades) ? j.fotosNovedades : [];
+      const fotosNovNormalizadas = Array.isArray(j.fotosNovedades)
+        ? j.fotosNovedades.map(sanitizarUrlFoto).filter(Boolean)
+        : [];
       const calculoNormalizado =
         j.calculo && typeof j.calculo === "object" ? JSON.stringify(j.calculo) : null;
       const salarioGuardar = Number(j.salario) > 0 ? Number(j.salario) : 1753000;
+      const fotoInicioUrl = sanitizarUrlFoto(j.fotoInicio);
+      const fotoFinUrl = sanitizarUrlFoto(j.fotoFin);
+      const direccionFinVal =
+        j.direccionFin !== undefined && j.direccionFin !== null && String(j.direccionFin).trim() !== ""
+          ? String(j.direccionFin).trim()
+          : null;
 
       const sql = `
         INSERT INTO jornadas (
           id, empleado_id, empleado_nombre, salario, fecha, mes_clave,
-          cliente, direccion, hora_inicio, foto_inicio, estado,
+          cliente, direccion, direccion_fin, hora_inicio, foto_inicio, estado,
           hora_fin, foto_fin, almuerzo_min, observaciones,
           fotos_novedades, calculo, updated_at
         ) VALUES (
           $1, $2, $3, $4, $5, $6,
-          $7, $8, $9, $10, $11,
-          $12, $13, $14, $15,
-          $16::jsonb, $17::jsonb, NOW()
+          $7, $8, $9, $10, $11, $12,
+          $13, $14, $15, $16,
+          $17::jsonb, $18::jsonb, NOW()
         )
         ON CONFLICT (id) DO UPDATE SET
           empleado_id = EXCLUDED.empleado_id,
@@ -62,6 +86,7 @@ export default async function handler(req, res) {
           mes_clave = EXCLUDED.mes_clave,
           cliente = EXCLUDED.cliente,
           direccion = EXCLUDED.direccion,
+          direccion_fin = COALESCE(EXCLUDED.direccion_fin, jornadas.direccion_fin),
           hora_inicio = EXCLUDED.hora_inicio,
           foto_inicio = COALESCE(EXCLUDED.foto_inicio, jornadas.foto_inicio),
           estado = EXCLUDED.estado,
@@ -84,11 +109,12 @@ export default async function handler(req, res) {
         String(j.mesClave || String(j.fecha).slice(0, 7)),
         String(j.cliente),
         String(j.direccion),
+        direccionFinVal,
         String(j.horaInicio),
-        j.fotoInicio || null,
+        fotoInicioUrl,
         String(j.estado || "abierta"),
         j.horaFin || null,
-        j.fotoFin || null,
+        fotoFinUrl,
         j.almuerzoMin === null || j.almuerzoMin === undefined ? 0 : Number(j.almuerzoMin),
         String(j.observaciones || ""),
         JSON.stringify(fotosNovNormalizadas),
