@@ -17,6 +17,7 @@
         <h2 style="color: #f59e0b; font-size: 24px; margin-bottom: 10px;">¡Estamos mejorando para ti!</h2>
         <p style="color: #94a3b8; font-size: 16px; max-width: 400px;">La plataforma se encuentra temporalmente en actualización.</p>
     </div>
+
     <!-- LOGIN PRINCIPAL -->
     <div id="loginScreen" class="login-screen">
         <div class="login-card">
@@ -36,6 +37,7 @@
             </form>
         </div>
     </div>
+
     <!-- CONTENEDOR PRINCIPAL DE LA APP MÓVIL -->
     <div id="app" class="app-container hidden">
         <!-- ENCABEZADO -->
@@ -54,6 +56,7 @@
                 </div>
             </div>
         </header>
+
         <!-- NAVEGACIÓN PRINCIPAL -->
         <nav class="nav-tabs" id="mainNavTabs">
             <button type="button" id="btnTabProyectos" class="tab-btn hidden" onclick="switchTab('proyectos')">
@@ -84,6 +87,7 @@
                 🎓 Capacitaciones
             </button>
         </nav>
+
         <!-- MÓDULO DE CAPACITACIONES -->
         <section id="secCapacitaciones" class="tab-content hidden">
             <div id="capacitaciones-root">
@@ -94,6 +98,7 @@
                 </div>
             </div>
         </section>
+
         <!-- VISTA ROL PROYECTOS -->
         <section id="secProyectos" class="tab-content hidden">
             <div id="grid-proyectos-menu" class="grid-menu">
@@ -130,6 +135,7 @@
                 <div id="subvista-proyectos-body"></div>
             </div>
         </section>
+
         <!-- VISTA ROL ADMINISTRADOR -->
         <section id="secAdmin" class="tab-content hidden">
             <div id="grid-admin-menu" class="grid-menu">
@@ -178,10 +184,12 @@
                 <div id="subvista-admin-body"></div>
             </div>
         </section>
+
         <!-- VISTA 1: PENDIENTES DE SERVICIOS -->
         <section id="secPendientes" class="tab-content active">
             <div class="cards-list" id="listPendientes"></div>
         </section>
+
         <!-- VISTA MÓVIL: REGISTRO DE JORNADA (OPERADOR HORAS) -->
         <section id="secHoras" class="tab-content hidden">
             <details id="acordeon-apertura-jornada" class="card" open>
@@ -219,10 +227,12 @@
                     <button type="submit" class="btn-primary" style="margin-top: 10px;">Guardar Apertura de Día</button>
                 </form>
             </details>
+
             <div class="card">
                 <h2>Jornadas en Curso (Pendientes de Cierre)</h2>
                 <div id="lista-jornadas-abiertas" class="stack"></div>
             </div>
+
             <div id="panel-cierre-jornada" class="card hidden">
                 <h2 style="color: #c2410c;">Completar y Cerrar Jornada</h2>
                 <p id="cierre-resumen-txt" class="muted" style="margin-bottom: 12px;"></p>
@@ -268,6 +278,7 @@
                 </form>
             </div>
         </section>
+
         <!-- PESTAÑA OPERADOR: DÍAS REGISTRADOS DEL MES ACTIVO -->
         <section id="secDiasRegistrados" class="tab-content hidden">
             <div class="card">
@@ -284,6 +295,7 @@
                 <div id="lista-dias-registrados-mes" class="stack"></div>
             </div>
         </section>
+
         <!-- PESTAÑA OPERADOR: HISTORIAL POR CARPETAS MENSUALES -->
         <section id="secHistorial" class="tab-content hidden">
             <div class="card">
@@ -301,6 +313,7 @@
                 <div id="carpetas-historial-meses" class="stack"></div>
             </div>
         </section>
+
         <!-- VISTA 2: FINALIZADAS / PANEL DE REDES -->
         <section id="secFinalizadas" class="tab-content hidden">
             <div class="search-box" style="display: flex; gap: 8px; margin-bottom: 10px;">
@@ -319,6 +332,7 @@
                 <button type="button" class="btn-primary" onclick="generatePDFReport()" style="background-color: #040B5D;">Descargar Reporte PDF</button>
             </div>
         </section>
+
         <!-- VISTA EXCLUSIVA CONTABILIDAD (NÓMINA, JORNADAS Y AUDITORÍA) -->
         <section id="secContabilidad" class="tab-content hidden">
             <div class="card">
@@ -364,6 +378,7 @@
                 </div>
             </div>
         </section>
+
         <!-- VISTA 3: ASISTENTE MULTI-DÍA (WIZARD DE SERVICIOS - ROL OPERARIO Y PROYECTOS) -->
         <section id="secWizard" class="tab-content hidden">
             <div class="wizard-header-top">
@@ -377,6 +392,7 @@
                 <button type="button" id="btnNextToSign" class="btn-primary" onclick="goToSignSection()" style="margin-top: 20px;">Siguiente: Firmas y Cierre</button>
             </div>
         </section>
+
         <!-- VISTA 4: FIRMAS Y FINALIZACIÓN (OPERARIO) -->
         <section id="secSignatures" class="tab-content hidden">
             <div class="wizard-header-top">
@@ -400,6 +416,7 @@
                 <button type="button" class="btn-primary" onclick="completeTask()" style="margin-top: 25px; background-color: #27ae60;">Finalizar Servicio y Enviar a Redes</button>
             </div>
         </section>
+
         <!-- VISTA 5: REPORTE POST-CIERRE -->
         <section id="secReporte" class="tab-content hidden">
             <div class="wizard-header-top">
@@ -416,6 +433,7 @@
             </div>
         </section>
     </div>
+
     <!-- MODAL AUDITORÍA DE CONTABILIDAD -->
     <div id="modalAuditoriaConta" class="modal hidden">
         <div class="modal-box">
@@ -426,6 +444,7 @@
             <div id="auditoria-body-content" class="modal-body"></div>
         </div>
     </div>
+
     <!-- MODAL VISOR DE FOTO AMPLIADA -->
     <div id="modalVisorFoto" class="modal hidden" style="z-index: 3000;">
         <div class="modal-box" style="max-width: 720px; background: #0f172a; color: #ffffff;">
@@ -438,6 +457,7 @@
             </div>
         </div>
     </div>
+
     <script src="app.js"></script>
     <script>
         if ('serviceWorker' in navigator && (window.location.protocol === 'http:' || window.location.protocol === 'https:')) {
