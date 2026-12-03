@@ -3943,6 +3943,7 @@ function abrirModalAuditoria(id) {
   const totalesLine = ocultarDinero
     ? `<strong>Total H. Extras:</strong> ${c.totalHorasExtras ?? 0} h · <strong>Total Recargos:</strong> ${c.totalHorasRecargos ?? 0} h`
     : `<strong>Total H. Extras:</strong> ${c.totalHorasExtras ?? 0} h · <strong>Total Recargos:</strong> ${c.totalHorasRecargos ?? 0} h · <strong>A Pagar:</strong> $${valorPagar.toLocaleString("es-CO")}`;
+  const puedeEditar = ["admin", "contabilidad"].includes(normalizarTexto(usuarioActivo?.role));
   document.getElementById("auditoria-body-content").innerHTML = `
     <div class="audit-summary">
       <strong>Cliente:</strong> ${j.cliente}<br>
@@ -3960,8 +3961,110 @@ function abrirModalAuditoria(id) {
     </div>
     <h4 style="margin-top: 15px; color: #040B5D;">Evidencias de Novedades</h4>
     ${novHtml}
+    ${puedeEditar ? `<div style="display:flex;justify-content:flex-end;margin-top:16px;">
+      <button type="button" class="btn-primary" onclick="abrirEdicionJornada('${String(j.id).replace(/'/g, "\\'")}')">Editar jornada</button>
+    </div>` : ""}
   `;
   document.getElementById("modalAuditoriaConta").classList.remove("hidden");
+}
+
+function abrirEdicionJornada(id) {
+  const usuario = JSON.parse(localStorage.getItem("usuario_activo") || "null");
+  if (!["admin", "contabilidad"].includes(normalizarTexto(usuario?.role))) {
+    alert("No tienes permisos para editar jornadas.");
+    return;
+  }
+  const jornadas = JSON.parse(localStorage.getItem("ayax_jornadas_db") || "[]");
+  const j = jornadas.find((x) => String(x.id) === String(id));
+  if (!j || j.estado !== "cerrada") {
+    alert("Solo se pueden corregir jornadas cerradas.");
+    return;
+  }
+  document.getElementById("auditoria-body-content").innerHTML = `
+    <form onsubmit="guardarEdicionJornada(event, '${String(j.id).replace(/'/g, "\\'")}')">
+      <p><strong>${j.empleadoNombre || j.empleadoId}</strong> · ${j.fecha}</p>
+      <label for="edicion-hora-inicio">Hora de inicio</label>
+      <input id="edicion-hora-inicio" type="time" value="${j.horaInicio || ""}" required>
+      <label for="edicion-hora-fin">Hora de finalización</label>
+      <input id="edicion-hora-fin" type="time" value="${j.horaFin || ""}" required>
+      <label for="edicion-almuerzo">Almuerzo / descanso (minutos)</label>
+      <input id="edicion-almuerzo" type="number" min="0" max="720" step="1" value="${Number(j.almuerzoMin || 0)}" required>
+      <label for="edicion-motivo">Motivo de la corrección</label>
+      <textarea id="edicion-motivo" rows="3" maxlength="500" required placeholder="Describe por qué se corrige este registro"></textarea>
+      <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px;">
+        <button type="button" class="btn-secondary-small" onclick="abrirModalAuditoria('${String(j.id).replace(/'/g, "\\'")}')">Cancelar</button>
+        <button type="submit" class="btn-primary">Guardar corrección</button>
+      </div>
+    </form>
+    <p class="muted" style="font-size:.8rem;margin-top:10px;">Se recalcularán las horas de esta jornada y los acumulados semanales del empleado.</p>
+  `;
+}
+
+async function guardarEdicionJornada(event, id) {
+  event.preventDefault();
+  const usuario = JSON.parse(localStorage.getItem("usuario_activo") || "null");
+  if (!["admin", "contabilidad"].includes(normalizarTexto(usuario?.role))) {
+    alert("No tienes permisos para editar jornadas.");
+    return;
+  }
+  if (!navigator.onLine) {
+    alert("Necesitas conexión a internet para guardar la corrección en Neon.");
+    return;
+  }
+  const db = JSON.parse(localStorage.getItem("ayax_jornadas_db") || "[]");
+  const indice = db.findIndex((x) => String(x.id) === String(id));
+  if (indice < 0) return alert("No se encontró la jornada.");
+  const original = { ...db[indice] };
+  const horaInicio = document.getElementById("edicion-hora-inicio").value;
+  const horaFin = document.getElementById("edicion-hora-fin").value;
+  const almuerzoMin = Number(document.getElementById("edicion-almuerzo").value);
+  const motivo = document.getElementById("edicion-motivo").value.trim();
+  if (!horaInicio || !horaFin || !Number.isInteger(almuerzoMin) || almuerzoMin < 0 || almuerzoMin > 720 || !motivo) {
+    return alert("Revisa las horas, el almuerzo y el motivo.");
+  }
+  const inicioMin = Number(horaInicio.slice(0,2))*60 + Number(horaInicio.slice(3,5));
+  const finMin = Number(horaFin.slice(0,2))*60 + Number(horaFin.slice(3,5));
+  const duracion = (finMin - inicioMin + 1440) % 1440;
+  if (duracion <= 0 || almuerzoMin > duracion) return alert("La hora final debe ser posterior al inicio y el descanso no puede superar la jornada.");
+  if (original.horaInicio === horaInicio && original.horaFin === horaFin && Number(original.almuerzoMin || 0) === almuerzoMin) {
+    return alert("No hay cambios para guardar.");
+  }
+
+  db[indice] = { ...original, horaInicio, horaFin, almuerzoMin };
+  recalcularCalculosJornadas(db);
+  const editada = db[indice];
+  const payload = prepararPayloadLigeroParaNeon(editada);
+  payload.motivoEdicion = motivo;
+  payload.usuarioEdicion = {
+    nombre: String(usuario.name || "Usuario"),
+    identificador: String(usuario.phone || ""),
+    rol: String(usuario.role || "")
+  };
+  try {
+    const resp = await fetch("/api/jornadas", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload)
+    });
+    const resultado = await resp.json().catch(() => ({}));
+    if (!resp.ok) throw new Error(resultado.error || "No se pudo guardar la corrección.");
+    localStorage.setItem("ayax_jornadas_db", JSON.stringify(db));
+
+    // Persistir en Neon los cálculos semanales que hayan cambiado por la corrección.
+    const inicioSemana = obtenerInicioSemanaLaboral(editada.fecha);
+    for (const j of db) {
+      if (j.estado === "cerrada" && String(j.empleadoId) === String(editada.empleadoId) &&
+          obtenerInicioSemanaLaboral(j.fecha) === inicioSemana && String(j.id) !== String(editada.id)) {
+        await guardarJornadaEnNube(j);
+      }
+    }
+    alert("Corrección guardada en Neon. Se recalcularon los acumulados semanales.");
+    abrirModalAuditoria(id);
+    renderReporteContabilidad();
+  } catch (error) {
+    console.error("Error al corregir jornada:", error);
+    alert(`No se confirmó el cambio en Neon: ${error.message}`);
+  }
 }
 function abrirVisorFoto(titulo, src) {
   const urlFinal = normalizarUrlMedia(src);
