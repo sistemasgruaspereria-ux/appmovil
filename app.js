@@ -3389,12 +3389,26 @@ function obtenerInicioSemanaLaboral(fechaStr) {
 }
 
 /**
- * Calcula una jornada dentro de la distribución flexible acordada:
- * máximo 9 horas ordinarias por día y máximo 42 ordinarias de lunes a sábado.
- * El domingo y los festivos se liquidan como descanso obligatorio/festivo.
- * horasOrdinariasPreviasSemana permite clasificar correctamente el turno
- * según las jornadas cerradas anteriores del mismo trabajador y semana.
+ * Distribución ordinaria configurada para AYAX:
+ * lunes a jueves: 8.5 h; viernes: 8 h; sábado y domingo: descanso (0 h programadas).
+ * El sábado no tiene jornada ordinaria programada: el trabajo registrado allí
+ * se clasifica como suplementario. Domingo y festivos se liquidan como descanso
+ * obligatorio/festivo. La semana ordinaria no puede superar 42 h.
+ * horasOrdinariasPreviasSemana permite clasificar cada turno según el acumulado
+ * de jornadas cerradas anteriores del mismo trabajador y semana.
  */
+function obtenerJornadaBaseAyax(fechaStr) {
+  const [y, m, d] = String(fechaStr || '').slice(0, 10).split('-').map(Number);
+  const fecha = new Date(y, (m || 1) - 1, d || 1);
+  switch (fecha.getDay()) {
+    case 1:
+    case 2:
+    case 3:
+    case 4: return 8.5;
+    case 5: return 8;
+    default: return 0; // sábado y domingo: descanso programado
+  }
+}
 function calcularJornadaLaboral(
   fechaStr,
   horaInicioStr,
@@ -3427,34 +3441,42 @@ function calcularJornadaLaboral(
   let hedDominical = 0;
   let henDominical = 0;
   let horasOrdinariasSemana = 0;
-  let horasOrdinariasDia = 0;
+  let horasLaboradasDia = 0;
+  let fechaDiaActual = null;
   let minutosProcesados = 0;
   let cursor = new Date(inicio);
   let horasSemana = Math.max(0, Number(horasOrdinariasPreviasSemana) || 0);
   const diaInicio = inicio.getDay();
-  const jornadaOrdinariaDia = diaInicio === 0 ? 0 : 9;
+  const fechaInicio = `${inicio.getFullYear()}-${String(inicio.getMonth() + 1).padStart(2, "0")}-${String(inicio.getDate()).padStart(2, "0")}`;
+  const jornadaOrdinariaDia = festivosSet.has(fechaInicio) ? 0 : obtenerJornadaBaseAyax(fechaInicio);
 
   // El almuerzo se descuenta del final del turno, tal como lo registra hoy la app.
   while (cursor < fin && minutosProcesados < minutosEfectivos) {
     const siguiente = new Date(Math.min(cursor.getTime() + 60000, fin.getTime()));
     const horas = (siguiente - cursor) / 3600000;
     const fechaCursor = `${cursor.getFullYear()}-${String(cursor.getMonth() + 1).padStart(2, "0")}-${String(cursor.getDate()).padStart(2, "0")}`;
+    if (fechaDiaActual !== fechaCursor) {
+      fechaDiaActual = fechaCursor;
+      horasLaboradasDia = 0;
+    }
     const diaSemana = cursor.getDay();
     const esDescansoOFestivo = diaSemana === 0 || festivosSet.has(fechaCursor);
     const horaDecimal = cursor.getHours() + cursor.getMinutes() / 60;
     const esNocturna = horaDecimal >= 19 || horaDecimal < 6;
-    const superaLimiteDiario = horasOrdinariasDia >= 9 - 1e-9;
+    const baseDia = festivosSet.has(fechaCursor) ? 0 : obtenerJornadaBaseAyax(fechaCursor);
+    const superaLimiteDiario = horasLaboradasDia >= baseDia - 1e-9;
 
     if (esDescansoOFestivo) {
-      // El recargo por descanso/festivo aplica a todas las horas laboradas.
+      // Toda hora en domingo/festivo conserva su recargo; si la semana ya
+      // completó 42 h ordinarias, también se marca el componente de hora extra.
       if (esNocturna) recNoctDom += horas;
       else recDominical += horas;
-      // Si además excede el máximo diario flexible, se agrega el componente extra.
-      if (superaLimiteDiario) {
+      if (horasSemana >= 42 - 1e-9) {
         if (esNocturna) henDominical += horas;
         else hedDominical += horas;
       }
     } else if (superaLimiteDiario || horasSemana >= 42 - 1e-9) {
+      // Incluye el sábado, que no tiene horas ordinarias programadas en AYAX.
       if (esNocturna) heNocturna += horas;
       else heDiurna += horas;
     } else {
@@ -3463,7 +3485,7 @@ function calcularJornadaLaboral(
       horasSemana += horas;
     }
 
-    horasOrdinariasDia += horas;
+    horasLaboradasDia += horas;
     minutosProcesados += (siguiente - cursor) / 60000;
     cursor = siguiente;
   }
@@ -3471,15 +3493,17 @@ function calcularJornadaLaboral(
   const divisor = typeof DIVISOR_MENSUAL === "number" && DIVISOR_MENSUAL > 0 ? DIVISOR_MENSUAL : 210;
   const salarioBase = Number(salarioMensual) > 0 ? Number(salarioMensual) : SALARIO_BASE_DEFAULT;
   const valorHoraOrd = salarioBase / divisor;
-  // En 2026 el recargo por descanso obligatorio/festivo es 90%.
-  // El recargo nocturno de descanso (90% + 35%) se liquida en recNoctDom.
-  // Si además es extra, se adiciona solo la diferencia para no duplicar recargos.
+  // En 2026 el recargo por trabajo en día de descanso obligatorio/festivo es 90%.
+  // Para liquidar el valor adicional a la mensualidad: hora trabajada + recargo
+  // del descanso (1.90); en franja nocturna se suma también el 35% (2.25).
+  // Si además es extra, se adiciona el componente extra diurno (0.25) o nocturno
+  // (0.40), sin volver a duplicar el recargo dominical ni el nocturno.
   const valorExtrasYRecargos =
     heDiurna * valorHoraOrd * 1.25 +
     heNocturna * valorHoraOrd * 1.75 +
     recNocturno * valorHoraOrd * 0.35 +
-    recDominical * valorHoraOrd * 0.90 +
-    recNoctDom * valorHoraOrd * 1.25 +
+    recDominical * valorHoraOrd * 1.90 +
+    recNoctDom * valorHoraOrd * 2.25 +
     hedDominical * valorHoraOrd * 0.25 +
     henDominical * valorHoraOrd * 0.40;
 
@@ -3615,7 +3639,7 @@ function renderReporteContabilidad() {
       grupo.filas.forEach((f) => {
         const c = normalizarCalculoJornada(f, f.calculo);
         const hNetas = Number(c.horasNetas || 0);
-        const jBase = Number(c.jornadaOrdinariaDia || 8.5);
+        const jBase = Number(c.jornadaOrdinariaDia ?? 0);
         subJornadas++;
         subHorasNetas += hNetas;
         let estadoTxt = "Normal";
