@@ -3632,6 +3632,7 @@ function renderReporteContabilidad() {
         <th>Fecha</th>
         <th>Empleado</th>
         <th>Cliente</th>
+        <th>Dirección de inicio</th>
         <th>Dirección de finalización</th>
         <th>Hora Entrada</th>
         <th>Hora Salida</th>
@@ -3664,7 +3665,8 @@ function renderReporteContabilidad() {
           fecha: f.fecha,
           empleado: f.empleadoNombre || getDBUsers().find((u) => String(u.phone) === String(f.empleadoId))?.name || f.empleadoId || "Empleado",
           cliente: f.cliente,
-          direccion: f.direccionFin || "No registrada",
+          direccionInicio: f.direccion || "No registrada",
+          direccionFin: f.direccionFin || "No registrada",
           horaInicio: f.horaInicio,
           horaFin: f.horaFin,
           almuerzoMin: f.almuerzoMin ?? 0,
@@ -3677,6 +3679,7 @@ function renderReporteContabilidad() {
           <td>${f.fecha}</td>
           <td>${f.empleadoNombre || getDBUsers().find((u) => String(u.phone) === String(f.empleadoId))?.name || f.empleadoId || "Empleado"}</td>
           <td>${f.cliente}</td>
+          <td>${f.direccion || "No registrada"}</td>
           <td>${f.direccionFin || "No registrada"}</td>
           <td>${f.horaInicio}</td>
           <td>${f.horaFin}</td>
@@ -3699,7 +3702,7 @@ function renderReporteContabilidad() {
       const trSub = document.createElement("tr");
       trSub.className = "subtotal-row";
       trSub.innerHTML = `
-        <td colspan="7" style="text-align:right;">Subtotal ${grupo.nombre} (${subJornadas} jornadas):</td>
+        <td colspan="8" style="text-align:right;">Subtotal ${grupo.nombre} (${subJornadas} jornadas):</td>
         <td><strong>${subHorasNetas.toFixed(2)} h</strong></td>
         <td colspan="3"></td>
       `;
@@ -3707,7 +3710,7 @@ function renderReporteContabilidad() {
     });
     tfoot.innerHTML = `
       <tr class="gran-total-row">
-        <td colspan="7" style="text-align:right;">TOTAL GENERAL (${totalJornadasGlobal} jornadas):</td>
+        <td colspan="8" style="text-align:right;">TOTAL GENERAL (${totalJornadasGlobal} jornadas):</td>
         <td><strong>${totalHorasNetasGlobal.toFixed(2)} h</strong></td>
         <td colspan="3"></td>
       </tr>
@@ -3718,6 +3721,7 @@ function renderReporteContabilidad() {
         <th>Fecha</th>
         <th>Empleado</th>
         <th>Cliente</th>
+        <th>Dirección de inicio</th>
         <th>Dirección de finalización</th>
         <th>Inicio</th>
         <th>Fin</th>
@@ -3753,7 +3757,8 @@ function renderReporteContabilidad() {
           fecha: f.fecha,
           empleado: f.empleadoNombre || getDBUsers().find((u) => String(u.phone) === String(f.empleadoId))?.name || f.empleadoId || "Empleado",
           cliente: f.cliente,
-          direccion: f.direccionFin || "No registrada",
+          direccionInicio: f.direccion || "No registrada",
+          direccionFin: f.direccionFin || "No registrada",
           horaInicio: f.horaInicio,
           horaFin: f.horaFin,
           almuerzoMin: f.almuerzoMin ?? 0,
@@ -3774,6 +3779,7 @@ function renderReporteContabilidad() {
           <td>${f.fecha}</td>
           <td>${f.empleadoNombre || getDBUsers().find((u) => String(u.phone) === String(f.empleadoId))?.name || f.empleadoId || "Empleado"}</td>
           <td>${f.cliente}</td>
+          <td>${f.direccion || "No registrada"}</td>
           <td>${f.direccionFin || "No registrada"}</td>
           <td>${f.horaInicio}</td>
           <td>${f.horaFin}</td>
@@ -3857,21 +3863,21 @@ function exportarExcelContabilidad() {
   let filasHtml = "";
   if (tipoReporte === "horarios") {
     encabezados = [
-      "Fecha", "Empleado", "Cliente", "Dirección de finalización", "Hora Entrada", "Hora Salida",
+      "Fecha", "Empleado", "Cliente", "Dirección de inicio", "Dirección de finalización", "Hora Entrada", "Hora Salida",
       "Descanso (min)", "Horas Netas Cumplidas", "Jornada Base", "Estado Cumplimiento"
     ];
     ultimoReporteFilasConta.forEach((item) => {
       if (item.tipo === "registro") {
         filasHtml += `
           <tr>
-            <td>${item.fecha}</td><td>${item.empleado}</td><td>${item.cliente}</td><td>${item.direccion}</td>
+            <td>${item.fecha}</td><td>${item.empleado}</td><td>${item.cliente}</td><td>${item.direccionInicio}</td><td>${item.direccionFin}</td>
             <td>${item.horaInicio}</td><td>${item.horaFin}</td><td>${item.almuerzoMin}</td>
             <td>${item.horasNetas}</td><td>${item.jornadaBase}</td><td>${item.estadoTxt}</td>
           </tr>`;
       } else if (item.tipo === "subtotal") {
         filasHtml += `
           <tr style="font-weight:bold;background:#eff6ff;">
-            <td colspan="7">${item.etiqueta} (${item.jornadas} jornadas)</td>
+            <td colspan="8">${item.etiqueta} (${item.jornadas} jornadas)</td>
             <td>${item.horasNetas}</td>
             <td colspan="2"></td>
           </tr>`;
@@ -3879,7 +3885,7 @@ function exportarExcelContabilidad() {
     });
   } else {
     encabezados = [
-      "Fecha", "Empleado", "Cliente", "Dirección de finalización", "Hora Inicio", "Hora Fin", "Almuerzo (min)",
+      "Fecha", "Empleado", "Cliente", "Dirección de inicio", "Dirección de finalización", "Hora Inicio", "Hora Fin", "Almuerzo (min)",
       "Total Horas Extras", "Total Horas Recargos",
       "H.E. Diurna (125%)", "H.E. Nocturna (175%)", "Rec. Nocturno (35%)", "Rec. Dominical (90%)",
       "Rec. Noct. Dom/Fest (125%)", "H.E.D. Dom/Fest (125%)", "H.E.N. Dom/Fest (175%)",
@@ -3889,7 +3895,7 @@ function exportarExcelContabilidad() {
       if (item.tipo === "registro") {
         filasHtml += `
           <tr>
-            <td>${item.fecha}</td><td>${item.empleado}</td><td>${item.cliente}</td><td>${item.direccion}</td>
+            <td>${item.fecha}</td><td>${item.empleado}</td><td>${item.cliente}</td><td>${item.direccionInicio}</td><td>${item.direccionFin}</td>
             <td>${item.horaInicio}</td><td>${item.horaFin}</td><td>${item.almuerzoMin}</td>
             <td>${item.totalHorasExtras}</td><td>${item.totalHorasRecargos}</td>
             <td>${item.heDiurna}</td><td>${item.heNocturna}</td><td>${item.recNocturno}</td>
@@ -3899,7 +3905,7 @@ function exportarExcelContabilidad() {
       } else if (item.tipo === "subtotal") {
         filasHtml += `
           <tr style="font-weight:bold;background:#eff6ff;">
-            <td colspan="7">${item.etiqueta}</td>
+            <td colspan="9">${item.etiqueta}</td>
             <td>${item.totalHorasExtras}</td><td>${item.totalHorasRecargos}</td>
             <td colspan="7"></td>
             <td>${item.totalHoras}</td><td>${item.valorPagar}</td>
