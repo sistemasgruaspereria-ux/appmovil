@@ -2594,11 +2594,10 @@ function asegurarCampoDireccionCierre() {
   grupo.innerHTML = `
     <label for="jornada-direccion-fin">Dirección donde terminó la jornada *</label>
     <div style="display:flex; gap:6px;">
-      <input type="text" id="jornada-direccion-fin" placeholder="Escribe o busca la dirección donde terminaste" style="flex:1;" required>
-      <button type="button" onclick="buscarDireccionEnCampo('jornada-direccion-fin')" style="padding:0 10px; background:#040B5D; color:#fff; border:none; border-radius:6px; font-weight:700; cursor:pointer; white-space:nowrap;">Buscar Dir.</button>
-      <button type="button" onclick="capturarGPSJornada('jornada-direccion-fin')" style="padding:0 10px; background:#BF956E; color:#fff; border:none; border-radius:6px; font-weight:700; cursor:pointer; white-space:nowrap;">GPS</button>
+      <input type="text" id="jornada-direccion-fin" placeholder="Pulsa Buscar ubicación para obtener tu dirección GPS" style="flex:1; min-width:0;" required>
+      <button type="button" onclick="buscarDireccionEnCampo('jornada-direccion-fin')" style="padding:0 10px; background:#040B5D; color:#fff; border:none; border-radius:6px; font-weight:700; cursor:pointer; white-space:nowrap;">Buscar ubicación</button>
     </div>
-    <small class="muted" style="font-size:0.74rem;">Muestra la dirección en texto (no coordenadas). Puedes escribirla y tocar "Buscar Dir." o usar "GPS".</small>
+    <small class="muted" style="font-size:0.74rem;">Pulsa «Buscar ubicación» para tomar la ubicación GPS actual y convertirla en una dirección legible. También puedes escribir una dirección y buscarla.</small>
   `;
   const contenedorDestino = horaFinEl?.closest(".form-group") || horaFinEl?.parentElement;
   if (contenedorDestino && contenedorDestino.parentElement === formCierre) {
@@ -2716,83 +2715,95 @@ function eliminarJornadaActivaDesdeAcordeon() {
   eliminarJornadaPorId(abierta.id);
 }
 function formatearDireccionLegible(addr = {}, displayName = "") {
-  const via = addr.road || addr.pedestrian || addr.path || addr.street || "";
+  const via = addr.road || addr.pedestrian || addr.path || addr.street || addr.residential || "";
   const numero = addr.house_number ? ` #${addr.house_number}` : "";
-  const barrio = addr.suburb || addr.neighbourhood || addr.quarter || "";
-  const ciudad = addr.city || addr.town || addr.village || addr.municipality || "Pereira";
-  const depto = addr.state || "Risaralda";
-  const partes = [
-    via ? `${via}${numero}` : "",
-    barrio,
-    ciudad,
-    depto
-  ].filter(Boolean);
-  if (partes.length >= 2) return partes.join(", ");
-  if (displayName) {
-    return displayName.split(",").slice(0, 4).map((p) => p.trim()).filter(Boolean).join(", ");
-  }
-  return "Pereira, Risaralda";
+  const barrio = addr.suburb || addr.neighbourhood || addr.quarter || addr.city_district || "";
+  const ciudad = addr.city || addr.town || addr.village || addr.municipality || addr.county || "";
+  const depto = addr.state || "";
+  const partes = [via ? `${via}${numero}` : "", barrio, ciudad, depto, "Colombia"].filter(Boolean);
+  const direccion = partes.join(", ");
+  if (direccion) return direccion;
+  if (displayName) return displayName.split(",").slice(0, 5).map((p) => p.trim()).filter(Boolean).join(", ");
+  return "";
 }
+
+async function obtenerDireccionPorCoordenadas(latitude, longitude) {
+  const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&addressdetails=1&zoom=18&lat=${encodeURIComponent(latitude)}&lon=${encodeURIComponent(longitude)}`;
+  const resp = await fetch(url, { headers: { Accept: "application/json" } });
+  if (!resp.ok) throw new Error("El servicio de direcciones no respondió.");
+  const data = await resp.json();
+  const direccion = formatearDireccionLegible(data.address || {}, data.display_name || "");
+  if (!direccion || /^-?\d+(\.\d+)?\s*,\s*-?\d+(\.\d+)?$/.test(direccion)) {
+    throw new Error("El GPS obtuvo la ubicación, pero no fue posible identificar una dirección cercana.");
+  }
+  return direccion;
+}
+
 async function buscarDireccionEnCampo(inputId) {
   const input = document.getElementById(inputId);
   if (!input) return;
   const texto = input.value.trim();
+  // Si el campo está vacío, Buscar ubicación obtiene la posición GPS sin exigir que escriban una dirección.
   if (!texto) {
-    alert("Escribe una dirección o referencia para buscarla.");
+    await capturarGPSJornada(inputId);
     return;
   }
+  if (input.dataset.gpsPending === "1") return;
   const anterior = texto;
+  input.dataset.gpsPending = "1";
   input.value = "Buscando dirección...";
   try {
-    const consulta = encodeURIComponent(
-      /pereira|risaralda|colombia/i.test(texto) ? texto : `${texto}, Pereira, Risaralda, Colombia`
-    );
-    const resp = await fetch(
-      `https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=1&q=${consulta}`,
-      { headers: { Accept: "application/json" } }
-    );
-    if (!resp.ok) throw new Error("Error consultando dirección");
+    const consulta = encodeURIComponent(/colombia|risaralda|pereira/i.test(texto) ? texto : `${texto}, Pereira, Risaralda, Colombia`);
+    const resp = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=1&q=${consulta}`, { headers: { Accept: "application/json" } });
+    if (!resp.ok) throw new Error("No fue posible consultar el servicio de direcciones.");
     const resultados = await resp.json();
-    if (Array.isArray(resultados) && resultados.length > 0) {
-      input.value = formatearDireccionLegible(resultados[0].address, resultados[0].display_name);
-    } else {
-      input.value = anterior;
-      alert("No se encontró una coincidencia exacta; se conservó la dirección escrita.");
-    }
-  } catch {
+    if (!Array.isArray(resultados) || !resultados.length) throw new Error("No se encontró esa dirección. Verifica el texto o usa la ubicación GPS.");
+    const direccion = formatearDireccionLegible(resultados[0].address || {}, resultados[0].display_name || "");
+    if (!direccion) throw new Error("El servicio no devolvió una dirección legible.");
+    input.value = direccion;
+  } catch (error) {
     input.value = anterior;
+    alert(error.message || "No fue posible buscar la dirección.");
+  } finally {
+    delete input.dataset.gpsPending;
+    if (inputId === "jornada-direccion-fin") refrescarSelloFinJornada();
   }
-  if (inputId === "jornada-direccion-fin") refrescarSelloFinJornada();
 }
-function capturarGPSJornada(inputId) {
+
+async function capturarGPSJornada(inputId) {
   const input = document.getElementById(inputId);
   if (!input) return;
   if (!navigator.geolocation) {
-    input.value = "Pereira, Risaralda";
+    alert("Este dispositivo o navegador no permite obtener la ubicación GPS.");
     return;
   }
-  input.value = "Consultando dirección actual...";
-  navigator.geolocation.getCurrentPosition(
-    async (pos) => {
-      const { latitude, longitude } = pos.coords;
-      try {
-        const resp = await fetch(
-          `https://nominatim.openstreetmap.org/reverse?format=jsonv2&addressdetails=1&lat=${encodeURIComponent(latitude)}&lon=${encodeURIComponent(longitude)}`,
-          { headers: { Accept: "application/json" } }
-        );
-        if (!resp.ok) throw new Error("Sin respuesta de geocodificación");
-        const data = await resp.json();
-        input.value = formatearDireccionLegible(data.address, data.display_name);
-      } catch {
-        input.value = "Pereira, Risaralda";
-      }
-      if (inputId === "jornada-direccion-fin") refrescarSelloFinJornada();
-    },
-    () => {
-      input.value = "Pereira, Risaralda";
-    },
-    { enableHighAccuracy: true, timeout: 8000 }
-  );
+  if (input.dataset.gpsPending === "1") return;
+  input.dataset.gpsPending = "1";
+  input.value = "Consultando ubicación GPS...";
+  try {
+    const posicion = await new Promise((resolve, reject) => {
+      navigator.geolocation.getCurrentPosition(resolve, reject, {
+        enableHighAccuracy: true,
+        timeout: 20000,
+        maximumAge: 0
+      });
+    });
+    const { latitude, longitude, accuracy } = posicion.coords;
+    if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) throw new Error("El GPS no entregó coordenadas válidas.");
+    const direccion = await obtenerDireccionPorCoordenadas(latitude, longitude);
+    input.value = direccion;
+    input.dataset.gpsAccuracy = String(Math.round(accuracy || 0));
+  } catch (error) {
+    input.value = "";
+    let mensaje = error.message || "No fue posible obtener la ubicación GPS.";
+    if (error.code === 1) mensaje = "Debes permitir el acceso a la ubicación en el navegador para buscar tu dirección.";
+    else if (error.code === 2) mensaje = "No se pudo determinar tu ubicación. Activa el GPS e inténtalo nuevamente.";
+    else if (error.code === 3) mensaje = "La búsqueda GPS tardó demasiado. Inténtalo nuevamente en un lugar con mejor señal.";
+    alert(mensaje);
+  } finally {
+    delete input.dataset.gpsPending;
+    if (inputId === "jornada-direccion-fin") refrescarSelloFinJornada();
+  }
 }
 function estamparFotoJornada(file, canvasId, lineasTexto, callback) {
   if (!file) return;
@@ -2863,11 +2874,12 @@ function guardarAperturaJornada() {
   const user = JSON.parse(localStorage.getItem("usuario_activo"));
   const fecha = document.getElementById("jornada-fecha").value.trim();
   const cliente = document.getElementById("jornada-cliente").value.trim();
-  const direccion = document.getElementById("jornada-direccion").value.trim();
+  const direccionInput = document.getElementById("jornada-direccion");
+  const direccion = direccionInput.value.trim();
   const horaInicio = document.getElementById("jornada-hora-inicio").value.trim() || horaActualHHMM();
   const fileInicio = document.getElementById("foto-inicio-file").files[0];
-  if (!user || !fecha || !cliente || !direccion || !fileInicio) {
-    alert("Por favor complete los campos obligatorios y adjunte la foto de inicio.");
+  if (!user || !fecha || !cliente || !direccion || direccionInput.dataset.gpsPending === "1" || /^(consultando|buscando)/i.test(direccion) || !fileInicio) {
+    alert("Por favor obtén o busca una dirección válida de inicio, completa los campos obligatorios y adjunta la foto de inicio.");
     return;
   }
   const finalizarApertura = (imgDataUrl) => {
@@ -3058,13 +3070,9 @@ async function guardarCierreJornada() {
       return;
     }
 
-    const direccionFin =
-      String(dirFinInput?.value || "").trim() ||
-      dbJornadas[idx].direccion ||
-      "Pereira, Risaralda";
-
-    if (!direccionFin) {
-      alert("Debes indicar la dirección donde terminó la jornada.");
+    const direccionFin = String(dirFinInput?.value || "").trim();
+    if (!direccionFin || dirFinInput?.dataset.gpsPending === "1" || /^(consultando|buscando)/i.test(direccionFin)) {
+      alert("Debes buscar y confirmar la dirección GPS donde terminó la jornada. No se utilizará automáticamente la dirección de inicio.");
       return;
     }
 
@@ -3624,7 +3632,7 @@ function renderReporteContabilidad() {
         <th>Fecha</th>
         <th>Empleado</th>
         <th>Cliente</th>
-        <th>Dirección</th>
+        <th>Dirección de finalización</th>
         <th>Hora Entrada</th>
         <th>Hora Salida</th>
         <th>Descanso (min)</th>
@@ -3656,7 +3664,7 @@ function renderReporteContabilidad() {
           fecha: f.fecha,
           empleado: f.empleadoNombre || getDBUsers().find((u) => String(u.phone) === String(f.empleadoId))?.name || f.empleadoId || "Empleado",
           cliente: f.cliente,
-          direccion: f.direccionFin || f.direccion,
+          direccion: f.direccionFin || "No registrada",
           horaInicio: f.horaInicio,
           horaFin: f.horaFin,
           almuerzoMin: f.almuerzoMin ?? 0,
@@ -3669,7 +3677,7 @@ function renderReporteContabilidad() {
           <td>${f.fecha}</td>
           <td>${f.empleadoNombre || getDBUsers().find((u) => String(u.phone) === String(f.empleadoId))?.name || f.empleadoId || "Empleado"}</td>
           <td>${f.cliente}</td>
-          <td>${f.direccionFin || f.direccion}</td>
+          <td>${f.direccionFin || "No registrada"}</td>
           <td>${f.horaInicio}</td>
           <td>${f.horaFin}</td>
           <td>${f.almuerzoMin ?? 0} m</td>
@@ -3710,7 +3718,7 @@ function renderReporteContabilidad() {
         <th>Fecha</th>
         <th>Empleado</th>
         <th>Cliente</th>
-        <th>Dirección</th>
+        <th>Dirección de finalización</th>
         <th>Inicio</th>
         <th>Fin</th>
         <th>Almuerzo</th>
@@ -3745,7 +3753,7 @@ function renderReporteContabilidad() {
           fecha: f.fecha,
           empleado: f.empleadoNombre || getDBUsers().find((u) => String(u.phone) === String(f.empleadoId))?.name || f.empleadoId || "Empleado",
           cliente: f.cliente,
-          direccion: f.direccionFin || f.direccion,
+          direccion: f.direccionFin || "No registrada",
           horaInicio: f.horaInicio,
           horaFin: f.horaFin,
           almuerzoMin: f.almuerzoMin ?? 0,
@@ -3766,7 +3774,7 @@ function renderReporteContabilidad() {
           <td>${f.fecha}</td>
           <td>${f.empleadoNombre || getDBUsers().find((u) => String(u.phone) === String(f.empleadoId))?.name || f.empleadoId || "Empleado"}</td>
           <td>${f.cliente}</td>
-          <td>${f.direccionFin || f.direccion}</td>
+          <td>${f.direccionFin || "No registrada"}</td>
           <td>${f.horaInicio}</td>
           <td>${f.horaFin}</td>
           <td>${f.almuerzoMin ?? 0}m</td>
@@ -3849,7 +3857,7 @@ function exportarExcelContabilidad() {
   let filasHtml = "";
   if (tipoReporte === "horarios") {
     encabezados = [
-      "Fecha", "Empleado", "Cliente", "Dirección", "Hora Entrada", "Hora Salida",
+      "Fecha", "Empleado", "Cliente", "Dirección de finalización", "Hora Entrada", "Hora Salida",
       "Descanso (min)", "Horas Netas Cumplidas", "Jornada Base", "Estado Cumplimiento"
     ];
     ultimoReporteFilasConta.forEach((item) => {
@@ -3871,7 +3879,7 @@ function exportarExcelContabilidad() {
     });
   } else {
     encabezados = [
-      "Fecha", "Empleado", "Cliente", "Dirección", "Hora Inicio", "Hora Fin", "Almuerzo (min)",
+      "Fecha", "Empleado", "Cliente", "Dirección de finalización", "Hora Inicio", "Hora Fin", "Almuerzo (min)",
       "Total Horas Extras", "Total Horas Recargos",
       "H.E. Diurna (125%)", "H.E. Nocturna (175%)", "Rec. Nocturno (35%)", "Rec. Dominical (90%)",
       "Rec. Noct. Dom/Fest (125%)", "H.E.D. Dom/Fest (125%)", "H.E.N. Dom/Fest (175%)",
