@@ -117,7 +117,7 @@ let defaultUsers = [
   {"phone":"3108919530","pin":"9811","name":"Tatiana Camila Delgado Ceron","role":"operario_horas","cargo":"Operarios","salary":1753000},
   {"phone":"148405732","pin":"1616","name":"Lucas Delgado Landines","role":"operario_horas","cargo":"Operarios","salary":1753000},
   {"phone":"3148875597","pin":"5232","name":"Adriana Cecilia Franco Londoño","role":"operario_horas","cargo":"Operarios","salary":1753000},
-  {"phone":"3136388505","pin":"0274","name":"Danilo Gaviria Lopez","role":"operario_horas","cargo":"Operarios","salary":1753000},
+  {"phone":"3136388505","pin":"0284","name":"Danilo Gaviria Lopez","role":"operario_horas","cargo":"Operarios","salary":1753000},
   {"phone":"3008786320","pin":"3173","name":"Liseth Andrea Giraldo Valencia","role":"operario_horas","cargo":"Operarios","salary":1753000},
   {"phone":"3146105449","pin":"4781","name":"Juan Daniel Gomez Morales","role":"operario_horas","cargo":"Operarios","salary":1753000},
   {"phone":"3136937512","pin":"7121","name":"Liliana Gonzalez Galvis","role":"operario_horas","cargo":"Operarios","salary":1753000},
