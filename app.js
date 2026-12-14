@@ -99,222 +99,76 @@ let defaultUsers = [
     cargo: "Operarios",
     salary: 1845000
   },
-  {
-    phone: "3215617856",
-    pin: "1824",
-    name: "Cristian Camilo Rodas Grajales",
-    role: "operario",
-    cargo: "Operarios",
-    salary: 1750905
-  },
-  {
-    phone: "3224032093",
-    pin: "8752",
-    name: "Daniel Antonio Rodas Jaramillo",
-    role: "operario",
-    cargo: "Operarios",
-    salary: 1750905
-  },
-  {
-    phone: "3153722857",
-    pin: "7629",
-    name: "Diógenes Marín Franco",
-    role: "operario",
-    cargo: "Operarios",
-    salary: 1750905
-  },
-  {
-    phone: "3107630014",
-    pin: "1278",
-    name: "Duban Alberto Rodriguez Castañeda",
-    role: "operario",
-    cargo: "Operarios",
-    salary: 1750905
-  },
-  {
-    phone: "3122686744",
-    pin: "3468",
-    name: "Edixon Giovanni Alvarado Villada",
-    role: "operario",
-    cargo: "Operarios",
-    salary: 1750905
-  },
-  {
-    phone: "3113099973",
-    pin: "6936",
-    name: "Giovanni Antonio Ocampo Cano",
-    role: "operario",
-    cargo: "Operarios",
-    salary: 1750905
-  },
-  {
-    phone: "3102369528",
-    pin: "1472",
-    name: "Héctor Augusto Cardona Arboleda",
-    role: "operario",
-    cargo: "Operarios",
-    salary: 1750905
-  },
-  {
-    phone: "3213676599",
-    pin: "2936",
-    name: "Jhon Edwin Botero Rodas",
-    role: "operario",
-    cargo: "Operarios",
-    salary: 1750905
-  },
-  {
-    phone: "3137374691",
-    pin: "3427",
-    name: "Jair Antonio Ramirez García",
-    role: "operario",
-    cargo: "Operarios",
-    salary: 1750905
-  },
-  {
-    phone: "3145299065",
-    pin: "2509",
-    name: "Javier de Jesús Restrepo Ladino",
-    role: "operario",
-    cargo: "Operarios",
-    salary: 1750905
-  },
-  {
-    phone: "3206499919",
-    pin: "6358",
-    name: "Jhon Edier Castrillon Gallego",
-    role: "operario",
-    cargo: "Operarios",
-    salary: 1750905
-  },
-  {
-    phone: "3053534019",
-    pin: "9351",
-    name: "Jhon Ever Orejuela Ríos",
-    role: "operario",
-    cargo: "Operarios",
-    salary: 1750905
-  },
-  {
-    phone: "3209363345",
-    pin: "8261",
-    name: "Jhonathan Arredondo Ossa",
-    role: "operario",
-    cargo: "Operarios",
-    salary: 1750905
-  },
-  {
-    phone: "3043488345",
-    pin: "3067",
-    name: "Jonathan Alexander Martínez Betancourt",
-    role: "operario",
-    cargo: "Operarios",
-    salary: 1750905
-  },
-  {
-    phone: "3218986200",
-    pin: "1682",
-    name: "Jorge Miguel Gonzáles Vásquez",
-    role: "operario",
-    cargo: "Operarios",
-    salary: 1750905
-  },
-  {
-    phone: "3146105449",
-    pin: "5941",
-    name: "Juan Daniel Gómez Morales",
-    role: "operario",
-    cargo: "Operarios",
-    salary: 1750905
-  },
-  {
-    phone: "3145749402",
-    pin: "4736",
-    name: "Juan José Arango Gallego",
-    role: "operario",
-    cargo: "Operarios",
-    salary: 1750905
-  },
-  {
-    phone: "3147861372",
-    pin: "3195",
-    name: "Luis Fernando Tangarife Moncada",
-    role: "operario",
-    cargo: "Operarios",
-    salary: 1750905
-  },
-  {
-    phone: "3138098395",
-    pin: "1028",
-    name: "Maico Andrey Trejos Chaves",
-    role: "operario",
-    cargo: "Operarios",
-    salary: 1750905
-  },
-  {
-    phone: "3115653390",
-    pin: "8950",
-    name: "Milton Andrés Pérez Neva",
-    role: "operario",
-    cargo: "Operarios",
-    salary: 1750905
-  },
-  {
-    phone: "3027507045",
-    pin: "9760",
-    name: "Santiago Rivera Marin",
-    role: "operario",
-    cargo: "Operarios",
-    salary: 1750905
-  },
-  {
-    phone: "3148643257",
-    pin: "3268",
-    name: "Uriel González Ocampo",
-    role: "operario",
-    cargo: "Operarios",
-    salary: 1750905
-  },
-  {
-    phone: "319200041",
-    pin: "7780",
-    name: "Víctor Fernando Ocampo Amaya",
-    role: "operario",
-    cargo: "Operarios",
-    salary: 1750905
-  },
-  {
-    phone: "3228241425",
-    pin: "1520",
-    name: "Wilfer Alberto Sepulveda Restrepo",
-    role: "operario",
-    cargo: "Operarios",
-    salary: 1750905
-  },
-  {
-    phone: "3206311945",
-    pin: "1764",
-    name: "Willer Alexis Quintero Hurtado",
-    role: "operario",
-    cargo: "Operarios",
-    salary: 1750905
-  },
-  {
-    phone: "3105385889",
-    pin: "7841",
-    name: "Wilmar Diovany Muñoz Giraldo",
-    role: "operario",
-    cargo: "Operarios",
-    salary: 1750905
-  },
-  {
-    phone: "3102276487",
-    pin: "7926",
-    name: "Yeison Alberson Morales Uribe",
-    role: "operario",
-    cargo: "Operarios",
-    salary: 1750905
-  }
+  {"phone":"3148086910","pin":"2808","name":"Marlon Aguirre Franco","role":"operario_horas","cargo":"Operarios","salary":1753000},
+  {"phone":"3148875619","pin":"2220","name":"Antonio Alvarado Cordero","role":"operario_horas","cargo":"Operarios","salary":1753000},
+  {"phone":"3122686744","pin":"1133","name":"Edixon Giovanni Alvarado Villada","role":"operario_horas","cargo":"Operarios","salary":1753000},
+  {"phone":"3214821382","pin":"3780","name":"Juan Sebastian Alvarez Rios","role":"operario_horas","cargo":"Operarios","salary":1753000},
+  {"phone":"3147578922","pin":"9193","name":"Cristhian Andres Angel Hurtado","role":"operario_horas","cargo":"Operarios","salary":1753000},
+  {"phone":"3145749402","pin":"4661","name":"Juan Jose Arango Gallego","role":"operario_horas","cargo":"Operarios","salary":1753000},
+  {"phone":"3206293597","pin":"6925","name":"Luis Eduardo Arcila Toro","role":"operario_horas","cargo":"Operarios","salary":1753000},
+  {"phone":"3209363345","pin":"9042","name":"Jhonathan Arredondo Ossa","role":"operario_horas","cargo":"Operarios","salary":1753000},
+  {"phone":"3009721309","pin":"3726","name":"Natalia Bohorquez Jaramillo","role":"operario_horas","cargo":"Operarios","salary":1753000},
+  {"phone":"3213676599","pin":"8604","name":"Jhon Edwin Botero Rodas","role":"operario_horas","cargo":"Operarios","salary":1753000},
+  {"phone":"3167424056","pin":"2551","name":"Angela Maria Caicedo Mora","role":"operario_horas","cargo":"Operarios","salary":1753000},
+  {"phone":"320488637","pin":"0286","name":"Arley Cano Vergara","role":"operario_horas","cargo":"Operarios","salary":1753000},
+  {"phone":"3102369528","pin":"8767","name":"Hector Augusto Cardona Arboleda","role":"operario_horas","cargo":"Operarios","salary":1753000},
+  {"phone":"3206499919","pin":"5146","name":"Jhon Edier Castrillon Gallego","role":"operario_horas","cargo":"Operarios","salary":1753000},
+  {"phone":"3135693133","pin":"3475","name":"Jhon Jaider Conrrado Mosquera","role":"operario_horas","cargo":"Operarios","salary":1753000},
+  {"phone":"3108919530","pin":"9811","name":"Tatiana Camila Delgado Ceron","role":"operario_horas","cargo":"Operarios","salary":1753000},
+  {"phone":"148405732","pin":"1616","name":"Lucas Delgado Landines","role":"operario_horas","cargo":"Operarios","salary":1753000},
+  {"phone":"3148875597","pin":"5232","name":"Adriana Cecilia Franco Londoño","role":"operario_horas","cargo":"Operarios","salary":1753000},
+  {"phone":"3136388505","pin":"0274","name":"Danilo Gaviria Lopez","role":"operario_horas","cargo":"Operarios","salary":1753000},
+  {"phone":"3008786320","pin":"3173","name":"Liseth Andrea Giraldo Valencia","role":"operario_horas","cargo":"Operarios","salary":1753000},
+  {"phone":"3146105449","pin":"4781","name":"Juan Daniel Gomez Morales","role":"operario_horas","cargo":"Operarios","salary":1753000},
+  {"phone":"3136937512","pin":"7121","name":"Liliana Gonzalez Galvis","role":"operario_horas","cargo":"Operarios","salary":1753000},
+  {"phone":"3148643257","pin":"4405","name":"Uriel Gonzalez Ocampo","role":"operario_horas","cargo":"Operarios","salary":1753000},
+  {"phone":"3218986200","pin":"1825","name":"Jorge Miguel Gonzalez Vasquez","role":"operario_horas","cargo":"Operarios","salary":1753000},
+  {"phone":"3183831244","pin":"8819","name":"Andrea Zorany Grisales Motato","role":"operario_horas","cargo":"Operarios","salary":1753000},
+  {"phone":"3225216877","pin":"6247","name":"Andres Felipe Guzman Garcia","role":"operario_horas","cargo":"Operarios","salary":1753000},
+  {"phone":"3147661421","pin":"2178","name":"Cindy Estefany Lizcano Sanchez","role":"operario_horas","cargo":"Operarios","salary":1753000},
+  {"phone":"3153722857","pin":"2233","name":"Diogenes Marin Franco","role":"operario_horas","cargo":"Operarios","salary":1753000},
+  {"phone":"3001845774","pin":"9382","name":"Camila Marin Lopez","role":"operario_horas","cargo":"Operarios","salary":1753000},
+  {"phone":"3103505230","pin":"7589","name":"Juan Carlos Marin Nieto","role":"operario_horas","cargo":"Operarios","salary":1753000},
+  {"phone":"3104692288","pin":"2605","name":"Gonzalo Eduardo Marin Tobón","role":"operario_horas","cargo":"Operarios","salary":1753000},
+  {"phone":"3043488345","pin":"2611","name":"Jonathan Alexander Martinez Betancourt","role":"operario_horas","cargo":"Operarios","salary":1753000},
+  {"phone":"3116389700","pin":"4063","name":"Maria Fernanda Martinez Robayo","role":"operario_horas","cargo":"Operarios","salary":1753000},
+  {"phone":"3105198468","pin":"5008","name":"Hernan Felipe Marulanda Castro","role":"operario_horas","cargo":"Operarios","salary":1753000},
+  {"phone":"3156415413","pin":"8171","name":"Andres Camilo Montes Alzate","role":"operario_horas","cargo":"Operarios","salary":1753000},
+  {"phone":"3209885830","pin":"1761","name":"Daniela Montoya Jimenez","role":"operario_horas","cargo":"Operarios","salary":1753000},
+  {"phone":"3102276487","pin":"9215","name":"Yeison Alberson Morales Uribe","role":"operario_horas","cargo":"Operarios","salary":1753000},
+  {"phone":"3105385889","pin":"9955","name":"Wilmar Diovany Muñoz Giraldo","role":"operario_horas","cargo":"Operarios","salary":1753000},
+  {"phone":"3219200041","pin":"5788","name":"Victor Fernando Ocampo Amaya","role":"operario_horas","cargo":"Operarios","salary":1753000},
+  {"phone":"3113099973","pin":"9729","name":"Giovanni Antonio Ocampo Cano","role":"operario_horas","cargo":"Operarios","salary":1753000},
+  {"phone":"3113639152","pin":"6070","name":"Isamara Ochoa Aguirre","role":"operario_horas","cargo":"Operarios","salary":1753000},
+  {"phone":"3053534019","pin":"1038","name":"Jhon Ever Orejuela Ríos","role":"operario_horas","cargo":"Operarios","salary":1753000},
+  {"phone":"3128358538","pin":"5433","name":"Andres Felipe Ospina Zapata","role":"operario_horas","cargo":"Operarios","salary":1753000},
+  {"phone":"3127515569","pin":"5936","name":"Olga Milena Parra Raigosa","role":"operario_horas","cargo":"Operarios","salary":1753000},
+  {"phone":"3115653390","pin":"7929","name":"Milton Andres Perez Neva","role":"operario_horas","cargo":"Operarios","salary":1753000},
+  {"phone":"3206311945","pin":"1968","name":"Willer Alexis Quintero Hurtado","role":"operario_horas","cargo":"Operarios","salary":1753000},
+  {"phone":"3114323011","pin":"0032","name":"Hector Alexander Quiroz Mosquera","role":"operario_horas","cargo":"Operarios","salary":1753000},
+  {"phone":"3137374691","pin":"6176","name":"Jair Antonio Ramirez Garcia","role":"operario_horas","cargo":"Operarios","salary":1753000},
+  {"phone":"3128365623","pin":"0190","name":"Deisi Yuliet Ramirez Diaz","role":"operario_horas","cargo":"Operarios","salary":1753000},
+  {"phone":"3116390226","pin":"2788","name":"Juan Esteban Ramirez Ospina","role":"operario_horas","cargo":"Operarios","salary":1753000},
+  {"phone":"3144805107","pin":"7215","name":"Laura Sofia Rendon Hernandez","role":"operario_horas","cargo":"Operarios","salary":1753000},
+  {"phone":"3183211212","pin":"8923","name":"Carlos Alberto Restrepo Cruz","role":"operario_horas","cargo":"Operarios","salary":1753000},
+  {"phone":"3145299065","pin":"9173","name":"Javier De Jesus Restrepo Ladino","role":"operario_horas","cargo":"Operarios","salary":1753000},
+  {"phone":"3235737853","pin":"9101","name":"Jhon Fredy Rios Bedoya","role":"operario_horas","cargo":"Operarios","salary":1753000},
+  {"phone":"3215036881","pin":"1788","name":"Maria Elena Rios Soto","role":"operario_horas","cargo":"Operarios","salary":1753000},
+  {"phone":"3027507045","pin":"0160","name":"Santiago Rivera Marin","role":"operario_horas","cargo":"Operarios","salary":1753000},
+  {"phone":"3215617856","pin":"2507","name":"Cristian Camilo Rodas Grajales","role":"operario_horas","cargo":"Operarios","salary":1753000},
+  {"phone":"3224032093","pin":"1406","name":"Daniel Antonio Rodas Jaramillo","role":"operario_horas","cargo":"Operarios","salary":1753000},
+  {"phone":"3107630014","pin":"2922","name":"Duban Alberto Rodriguez Castañeda","role":"operario_horas","cargo":"Operarios","salary":1753000},
+  {"phone":"3157514873","pin":"2707","name":"Valentina Sepulveda Gutierrez","role":"operario_horas","cargo":"Operarios","salary":1753000},
+  {"phone":"3228241425","pin":"2796","name":"Wilfer Alberto Sepulveda Restrepo","role":"operario_horas","cargo":"Operarios","salary":1753000},
+  {"phone":"3246814716","pin":"7786","name":"Carlos Andres Taborda Villegas","role":"operario_horas","cargo":"Operarios","salary":1753000},
+  {"phone":"3147861372","pin":"0841","name":"Luis Fernando Tangarife Moncada","role":"operario_horas","cargo":"Operarios","salary":1753000},
+  {"phone":"3156642481","pin":"1749","name":"Brandon Estiven Tapasco Piñeros","role":"operario_horas","cargo":"Operarios","salary":1753000},
+  {"phone":"3045462478","pin":"6028","name":"Andres Mauricio Torres Suarez","role":"operario_horas","cargo":"Operarios","salary":1753000},
+  {"phone":"3026264144","pin":"2432","name":"Raimundo Alfonso Torrez Peñaranda","role":"operario_horas","cargo":"Operarios","salary":1753000},
+  {"phone":"3138098395","pin":"9100","name":"Maico Andrey Trejos Chaves","role":"operario_horas","cargo":"Operarios","salary":1753000},
+  {"phone":"3242457654","pin":"6241","name":"Jonathan Steven Trujillo Taborda","role":"operario_horas","cargo":"Operarios","salary":1753000},
+  {"phone":"3234618830","pin":"5148","name":"Carolina Valencia Motato","role":"operario_horas","cargo":"Operarios","salary":1753000},
+  {"phone":"3137873812","pin":"1863","name":"Efrain Valencia Vinazco","role":"operario_horas","cargo":"Operarios","salary":1753000}
 ];
 let defaultOperadores = [
   "Cristian Camilo Rodas Grajales", "Daniel Antonio Rodas Jaramillo", "Diógenes Marín Franco",
@@ -580,8 +434,26 @@ function prepararPayloadLigeroParaNeon(jornada) {
 // PERSISTENCIA Y CATÁLOGOS
 // ==========================================
 function getDBUsers() {
-  const local = JSON.parse(localStorage.getItem("ayax_users_db"));
-  const usuarios = (!local || !local.length) ? defaultUsers : local;
+  let local = [];
+  try {
+    const guardados = JSON.parse(localStorage.getItem("ayax_users_db") || "[]");
+    local = Array.isArray(guardados) ? guardados : [];
+  } catch (error) {
+    console.warn("No fue posible leer los usuarios locales; se conservarán los usuarios base.", error);
+  }
+
+  // Incorporar usuarios nuevos de la versión de la aplicación sin borrar,
+  // reemplazar ni modificar los usuarios/roles que ya existan en el dispositivo.
+  const usuarios = local.length ? [...local] : [];
+  const telefonosExistentes = new Set(usuarios.map((u) => String(u.phone || "").trim()));
+  defaultUsers.forEach((usuarioBase) => {
+    const telefono = String(usuarioBase.phone || "").trim();
+    if (telefono && !telefonosExistentes.has(telefono)) {
+      usuarios.push({ ...usuarioBase });
+      telefonosExistentes.add(telefono);
+    }
+  });
+
   const usuariosActualizados = usuarios.map((u) => ({
     ...u,
     cargo:
