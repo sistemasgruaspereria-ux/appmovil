@@ -110,7 +110,7 @@ let defaultUsers = [
   {"phone":"3009721309","pin":"3726","name":"Natalia Bohorquez Jaramillo","role":"operario_horas","cargo":"Operarios","salary":1753000},
   {"phone":"3213676599","pin":"8604","name":"Jhon Edwin Botero Rodas","role":"operario_horas","cargo":"Operarios","salary":1753000},
   {"phone":"3167424056","pin":"2551","name":"Angela Maria Caicedo Mora","role":"operario_horas","cargo":"Operarios","salary":1753000},
-  {"phone":"320488637","pin":"0286","name":"Arley Cano Vergara","role":"operario_horas","cargo":"Operarios","salary":1753000},
+  {"phone":"3207488637","pin":"0286","name":"Arley Cano Vergara","role":"operario_horas","cargo":"Operarios","salary":1753000},
   {"phone":"3102369528","pin":"8767","name":"Hector Augusto Cardona Arboleda","role":"operario_horas","cargo":"Operarios","salary":1753000},
   {"phone":"3206499919","pin":"5146","name":"Jhon Edier Castrillon Gallego","role":"operario_horas","cargo":"Operarios","salary":1753000},
   {"phone":"3135693133","pin":"3475","name":"Jhon Jaider Conrrado Mosquera","role":"operario_horas","cargo":"Operarios","salary":1753000},
