@@ -197,7 +197,6 @@
                     <span id="titulo-acordeon-dia">1. Abrir Jornada de Trabajo</span>
                     <div style="display: flex; align-items: center; gap: 10px;">
                         <span class="flecha-acordeon" style="font-size: 0.95rem; color: #040B5D;">▾</span>
-                        <button type="button" id="btn-eliminar-apertura-activa" title="Eliminar registro" onclick="event.preventDefault(); event.stopPropagation(); eliminarJornadaActivaDesdeAcordeon();" style="background: #fee2e2; color: #b91c1c; border: 1px solid #fecaca; border-radius: 6px; padding: 2px 8px; font-weight: 700; font-size: 0.85rem; cursor: pointer;">✕</button>
                     </div>
                 </summary>
                 <form id="form-inicio-jornada" style="margin-top: 14px;">
@@ -218,7 +217,8 @@
                     </div>
                     <div class="form-group" style="background: #f0fdf4; padding: 12px; border-radius: 8px; border: 1px dashed #27ae60;">
                         <label for="foto-inicio-file" style="color: #27ae60; font-weight: bold;">📷 Foto de Inicio de Día * (Hora automática)</label>
-                        <input type="file" id="foto-inicio-file" accept="image/*" capture="environment" required style="margin-top: 6px;">
+                        <label class="tomar-foto-btn" for="foto-inicio-file">Tomar foto</label>
+                        <input type="file" id="foto-inicio-file" accept="image/*" capture="environment" required class="foto-input-accesible">
                         <input type="hidden" id="jornada-hora-inicio">
                         <div id="hora-inicio-badge" style="font-size: 0.8rem; font-weight: bold; color: #040B5D; margin-top: 6px;"></div>
                         <canvas id="canvas-inicio-preview" class="preview-canvas"></canvas>
@@ -239,7 +239,8 @@
                     <input type="hidden" id="cierre-jornada-id">
                     <div class="form-group" style="background: #fff7ed; padding: 12px; border-radius: 8px; border: 1px dashed #ea580c;">
                         <label for="foto-fin-file" style="color: #ea580c; font-weight: bold;">📷 Foto de Finalización * (Hora automática)</label>
-                        <input type="file" id="foto-fin-file" accept="image/*" capture="environment" required style="margin-top: 6px;">
+                        <label class="tomar-foto-btn" for="foto-fin-file">Tomar foto</label>
+                        <input type="file" id="foto-fin-file" accept="image/*" capture="environment" required class="foto-input-accesible">
                         <input type="hidden" id="jornada-hora-fin">
                         <div id="hora-fin-badge" style="font-size: 0.8rem; font-weight: bold; color: #c2410c; margin-top: 6px;"></div>
                         <canvas id="canvas-fin-preview" class="preview-canvas"></canvas>
