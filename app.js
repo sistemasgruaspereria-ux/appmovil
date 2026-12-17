@@ -1,4 +1,3 @@
-
 // ==========================================
 // CONFIGURACIÓN, ROLES Y LEGISLACIÓN COLOMBIA
 // ==========================================
@@ -3448,6 +3447,13 @@ function recalcularCalculosJornadas(dbJornadas) {
 // ==========================================
 // MÓDULO CONTABILIDAD (REPORTE DE HORARIOS CUMPLIDOS Y NÓMINA)
 // ==========================================
+function estadoCumplimientoJornada(c) {
+  const netas = Number(c.horasNetas ?? 0);
+  const base = Number(c.jornadaOrdinariaDia ?? 0);
+  if (Number(c.totalHorasExtras ?? 0) > 0) return `Excedió (+${c.totalHorasExtras}h)`;
+  if (base > 0 && netas < base) return `Parcial (${netas}h / ${base}h)`;
+  return "Normal";
+}
 function renderReporteContabilidad() {
   const selEmp = document.getElementById("filtro-emp-conta");
   if (selEmp && selEmp.options.length === 0) {
@@ -3457,7 +3463,7 @@ function renderReporteContabilidad() {
   const empFiltro = selEmp ? selEmp.value : "todos";
   const fechaInicio = document.getElementById("filtro-fecha-inicio-conta")?.value || "";
   const fechaFin = document.getElementById("filtro-fecha-fin-conta")?.value || "";
-  const tipoReporte = document.getElementById("tipo-reporte-conta")?.value || "horarios";
+  const tipoReporte = "nomina";
   ultimoReporteTipoConta = tipoReporte;
   const txtRango = document.getElementById("txt-rango-activo");
   if (txtRango) {
@@ -3496,96 +3502,6 @@ function renderReporteContabilidad() {
   let totalExtrasGlobal = 0;
   let totalRecargosGlobal = 0;
   let totalPagarGlobal = 0;
-  if (tipoReporte === "horarios") {
-    thead.innerHTML = `
-      <tr>
-        <th>Fecha</th>
-        <th>Empleado</th>
-        <th>Cliente</th>
-        <th>Dirección de inicio</th>
-        <th>Dirección de finalización</th>
-        <th>Hora Entrada</th>
-        <th>Hora Salida</th>
-        <th>Descanso (min)</th>
-        <th>Horas Netas Cumplidas</th>
-        <th>Jornada Base</th>
-        <th>Estado Cumplimiento</th>
-        <th>Auditoría</th>
-      </tr>
-    `;
-    Object.values(porEmpleado).forEach((grupo) => {
-      let subJornadas = 0, subHorasNetas = 0;
-      grupo.filas.forEach((f) => {
-        const c = normalizarCalculoJornada(f, f.calculo);
-        const hNetas = Number(c.horasNetas || 0);
-        const jBase = Number(c.jornadaOrdinariaDia ?? 0);
-        subJornadas++;
-        subHorasNetas += hNetas;
-        let estadoTxt = "Normal";
-        let estadoColor = "#0f172a";
-        if (c.totalHorasExtras > 0) {
-          estadoTxt = `Excedió (+${c.totalHorasExtras}h)`;
-          estadoColor = "#c2410c";
-        } else if (hNetas < jBase && jBase > 0) {
-          estadoTxt = `Parcial (${hNetas}h / ${jBase}h)`;
-          estadoColor = "#d97706";
-        }
-        ultimoReporteFilasConta.push({
-          tipo: "registro",
-          fecha: f.fecha,
-          empleado: f.empleadoNombre || getDBUsers().find((u) => String(u.phone) === String(f.empleadoId))?.name || f.empleadoId || "Empleado",
-          cliente: f.cliente,
-          direccionInicio: f.direccion || "No registrada",
-          direccionFin: f.direccionFin || "No registrada",
-          horaInicio: f.horaInicio,
-          horaFin: f.horaFin,
-          almuerzoMin: f.almuerzoMin ?? 0,
-          horasNetas: Number(hNetas.toFixed(2)),
-          jornadaBase: jBase,
-          estadoTxt
-        });
-        const tr = document.createElement("tr");
-        tr.innerHTML = `
-          <td>${f.fecha}</td>
-          <td>${f.empleadoNombre || getDBUsers().find((u) => String(u.phone) === String(f.empleadoId))?.name || f.empleadoId || "Empleado"}</td>
-          <td>${f.cliente}</td>
-          <td>${f.direccion || "No registrada"}</td>
-          <td>${f.direccionFin || "No registrada"}</td>
-          <td>${f.horaInicio}</td>
-          <td>${f.horaFin}</td>
-          <td>${f.almuerzoMin ?? 0} m</td>
-          <td><strong>${hNetas.toFixed(2)} h</strong></td>
-          <td>${jBase} h</td>
-          <td style="color:${estadoColor}; font-weight:bold;">${estadoTxt}</td>
-          <td><button type="button" class="btn-audit" onclick="abrirModalAuditoria('${f.id}')">Auditar</button></td>
-        `;
-        tbody.appendChild(tr);
-      });
-      totalJornadasGlobal += subJornadas;
-      totalHorasNetasGlobal += subHorasNetas;
-      ultimoReporteFilasConta.push({
-        tipo: "subtotal",
-        etiqueta: `Subtotal ${grupo.nombre}`,
-        jornadas: subJornadas,
-        horasNetas: Number(subHorasNetas.toFixed(2))
-      });
-      const trSub = document.createElement("tr");
-      trSub.className = "subtotal-row";
-      trSub.innerHTML = `
-        <td colspan="8" style="text-align:right;">Subtotal ${grupo.nombre} (${subJornadas} jornadas):</td>
-        <td><strong>${subHorasNetas.toFixed(2)} h</strong></td>
-        <td colspan="3"></td>
-      `;
-      tbody.appendChild(trSub);
-    });
-    tfoot.innerHTML = `
-      <tr class="gran-total-row">
-        <td colspan="8" style="text-align:right;">TOTAL GENERAL (${totalJornadasGlobal} jornadas):</td>
-        <td><strong>${totalHorasNetasGlobal.toFixed(2)} h</strong></td>
-        <td colspan="3"></td>
-      </tr>
-    `;
-  } else {
     thead.innerHTML = `
       <tr>
         <th>Fecha</th>
@@ -3596,6 +3512,9 @@ function renderReporteContabilidad() {
         <th>Inicio</th>
         <th>Fin</th>
         <th>Almuerzo</th>
+        <th>Jornada Base</th>
+        <th>Horas Netas Cumplidas</th>
+        <th>Estado Cumplimiento</th>
         <th>Auditoría</th>
         <th>Total H. Extras</th>
         <th>Total Recargos</th>
@@ -3614,6 +3533,9 @@ function renderReporteContabilidad() {
       let subExtras = 0, subRecargos = 0, subHoras = 0, subValor = 0;
       grupo.filas.forEach((f) => {
         const c = normalizarCalculoJornada(f, f.calculo);
+        const jornadaBase = Number(c.jornadaOrdinariaDia ?? 0);
+        const horasNetas = Number(c.horasNetas ?? 0);
+        const estadoTxt = estadoCumplimientoJornada(c);
         const hExtras = Number(c.totalHorasExtras ?? 0);
         const hRecargos = Number(c.totalHorasRecargos ?? 0);
         const hTotal = Number(c.totalHorasConceptos ?? (hExtras + hRecargos));
@@ -3632,6 +3554,7 @@ function renderReporteContabilidad() {
           horaInicio: f.horaInicio,
           horaFin: f.horaFin,
           almuerzoMin: f.almuerzoMin ?? 0,
+          jornadaBase, horasNetas, estadoTxt,
           totalHorasExtras: Number(hExtras.toFixed(2)),
           totalHorasRecargos: Number(hRecargos.toFixed(2)),
           heDiurna: c.heDiurna || 0,
@@ -3654,6 +3577,9 @@ function renderReporteContabilidad() {
           <td>${f.horaInicio}</td>
           <td>${f.horaFin}</td>
           <td>${f.almuerzoMin ?? 0}m</td>
+          <td>${jornadaBase} h</td>
+          <td>${horasNetas.toFixed(2)} h</td>
+          <td>${estadoTxt}</td>
           <td><button type="button" class="btn-audit" onclick="abrirModalAuditoria('${f.id}')">Auditar</button></td>
           <td><strong>${hExtras.toFixed(2)}</strong></td>
           <td>${hRecargos.toFixed(2)}</td>
@@ -3683,7 +3609,7 @@ function renderReporteContabilidad() {
       const trSub = document.createElement("tr");
       trSub.className = "subtotal-row";
       trSub.innerHTML = `
-        <td colspan="8" style="text-align:right;">Subtotal ${grupo.nombre}:</td>
+        <td colspan="11" style="text-align:right;">Subtotal ${grupo.nombre}:</td>
         <td>${subExtras.toFixed(2)}</td>
         <td>${subRecargos.toFixed(2)}</td>
         <td colspan="7"></td>
@@ -3694,7 +3620,7 @@ function renderReporteContabilidad() {
     });
     tfoot.innerHTML = `
       <tr class="gran-total-row">
-        <td colspan="8" style="text-align:right;">TOTAL GENERAL EXTRAS/RECARGOS:</td>
+        <td colspan="11" style="text-align:right;">TOTAL GENERAL EXTRAS/RECARGOS:</td>
         <td>${totalExtrasGlobal.toFixed(2)}</td>
         <td>${totalRecargosGlobal.toFixed(2)}</td>
         <td colspan="7"></td>
@@ -3702,7 +3628,8 @@ function renderReporteContabilidad() {
         <td>$${Math.round(totalPagarGlobal).toLocaleString("es-CO")}</td>
       </tr>
     `;
-  }
+  
+
   const resumenBox = document.getElementById("resumen-dinamico-conta");
   if (resumenBox) {
     if (empFiltro !== "todos" && porEmpleado[empFiltro]) {
@@ -3756,6 +3683,7 @@ function exportarExcelContabilidad() {
   } else {
     encabezados = [
       "Fecha", "Empleado", "Cliente", "Dirección de inicio", "Dirección de finalización", "Hora Inicio", "Hora Fin", "Almuerzo (min)",
+      "Jornada Base", "Horas Netas Cumplidas", "Estado Cumplimiento",
       "Total Horas Extras", "Total Horas Recargos",
       "H.E. Diurna (125%)", "H.E. Nocturna (175%)", "Rec. Nocturno (35%)", "Rec. Dominical (90%)",
       "Rec. Noct. Dom/Fest (125%)", "H.E.D. Dom/Fest (125%)", "H.E.N. Dom/Fest (175%)",
@@ -3767,6 +3695,7 @@ function exportarExcelContabilidad() {
           <tr>
             <td>${item.fecha}</td><td>${item.empleado}</td><td>${item.cliente}</td><td>${item.direccionInicio}</td><td>${item.direccionFin}</td>
             <td>${item.horaInicio}</td><td>${item.horaFin}</td><td>${item.almuerzoMin}</td>
+            <td>${item.jornadaBase}</td><td>${item.horasNetas}</td><td>${item.estadoTxt}</td>
             <td>${item.totalHorasExtras}</td><td>${item.totalHorasRecargos}</td>
             <td>${item.heDiurna}</td><td>${item.heNocturna}</td><td>${item.recNocturno}</td>
             <td>${item.recDominical}</td><td>${item.recNoctDom}</td><td>${item.hedDominical}</td>
@@ -3775,7 +3704,7 @@ function exportarExcelContabilidad() {
       } else if (item.tipo === "subtotal") {
         filasHtml += `
           <tr style="font-weight:bold;background:#eff6ff;">
-            <td colspan="9">${item.etiqueta}</td>
+            <td colspan="11">${item.etiqueta}</td>
             <td>${item.totalHorasExtras}</td><td>${item.totalHorasRecargos}</td>
             <td colspan="7"></td>
             <td>${item.totalHoras}</td><td>${item.valorPagar}</td>
