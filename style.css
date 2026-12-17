@@ -667,4 +667,9 @@ th {
     border-color: #bf956e;
 }
 
+/* Botón de captura de jornada */
+.tomar-foto-btn { display:inline-block; background:#0759c7; color:#fff !important; border-radius:8px; padding:11px 20px; margin-top:8px; font-weight:700; cursor:pointer; }
+.foto-input-accesible { position:absolute; width:1px; height:1px; opacity:0; overflow:hidden; }
+.foto-input-accesible:focus-visible + .tomar-foto-btn { outline:2px solid #0759c7; }
+
 
