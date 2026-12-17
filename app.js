@@ -756,8 +756,8 @@ function switchTab(tab) {
   if (tab === "proyectos") renderMenuProyectos();
   if (tab === "admin") renderMenuAdmin();
   if (tab === "pendientes") renderTasks();
-  if (tab === "horas") sincronizarJornadasDesdeNube(renderVistaJornada);
-  if (tab === "diasRegistrados") sincronizarJornadasDesdeNube(renderListaDiasRegistrados);
+  if (tab === "horas") { renderVistaJornada(); sincronizarJornadasDesdeNube(renderVistaJornada); }
+  if (tab === "diasRegistrados") { renderListaDiasRegistrados(); sincronizarJornadasDesdeNube(renderListaDiasRegistrados); }
   if (tab === "historial") sincronizarJornadasDesdeNube(renderCarpetasHistorial);
   if (tab === "finalizadas") filterFinalized();
   if (tab === "contabilidad") sincronizarJornadasDesdeNube(renderReporteContabilidad);
@@ -2779,7 +2779,7 @@ function guardarAperturaJornada() {
     };
     dbJornadas.push(nuevaJornada);
     localStorage.setItem("ayax_jornadas_db", JSON.stringify(dbJornadas));
-    guardarJornadaEnNube(nuevaJornada);
+    guardarJornadaEnNube(nuevaJornada).catch(error => console.warn("Sincronización pendiente:", error));
     ultimaJornadaAbiertaId = nuevaId;
     fotoInicioStamped = "";
     document.getElementById("form-inicio-jornada").reset();
@@ -2835,7 +2835,6 @@ function renderJornadasAbiertas() {
       </div>
       <div style="display: flex; gap: 6px; align-items: center;">
         <button type="button" class="btn-primary" style="background-color: #ea580c; padding: 8px 12px; font-size: 0.8rem;" onclick="abrirCierreJornada('${j.id}')">Completar / Cerrar</button>
-        <button type="button" title="Eliminar" onclick="eliminarJornadaPorId('${j.id}')" style="background: #fee2e2; color: #b91c1c; border: 1px solid #fecaca; border-radius: 6px; padding: 6px 10px; font-weight: 700; cursor: pointer;">✕</button>
       </div>
     </div>
   `).join("");
@@ -3101,7 +3100,6 @@ function renderTarjetaDiaCerrado(j) {
         </div>
         <div style="display: flex; align-items: center; gap: 8px;">
           <span class="flecha-acordeon" style="font-size: 0.85rem; color: #040B5D;">▾</span>
-          <button type="button" title="Eliminar registro" onclick="event.preventDefault(); event.stopPropagation(); eliminarJornadaPorId('${j.id}');" style="background: #fee2e2; color: #b91c1c; border: 1px solid #fecaca; border-radius: 6px; padding: 3px 9px; font-weight: 700; cursor: pointer;">✕</button>
         </div>
       </summary>
       <div style="margin-top: 10px; padding-top: 10px; border-top: 1px solid #e2e8f0; font-size: 0.8rem;">
@@ -3126,16 +3124,16 @@ function renderListaDiasRegistrados() {
   const mesActual = obtenerClaveMes(obtenerFechaLocalYYYYMMDD());
   const titulo = document.getElementById("titulo-pestana-dias");
   if (titulo) {
-    titulo.innerText = `Días Registrados (${formatearNombreMes(mesActual)})`;
+    titulo.innerText = `Días Registrados`;
   }
   const fechaFiltro = document.getElementById("filtro-fecha-dias-registrados")?.value || "";
   const dbJornadas = JSON.parse(localStorage.getItem("ayax_jornadas_db") || "[]");
   const diasMes = dbJornadas
-    .filter((j) => j.estado === "cerrada" && j.empleadoId === user.phone && (j.mesClave || obtenerClaveMes(j.fecha)) === mesActual)
+    .filter((j) => j.estado === "cerrada" && j.empleadoId === user.phone)
     .filter((j) => !fechaFiltro || j.fecha === fechaFiltro)
     .sort((a, b) => b.fecha.localeCompare(a.fecha));
   if (!diasMes.length) {
-    cont.innerHTML = `<p class="empty-msg">${fechaFiltro ? "No hay registros para esa fecha." : "No hay días cerrados registrados en este mes."}</p>`;
+    cont.innerHTML = `<p class="empty-msg">${fechaFiltro ? "No hay registros para esa fecha." : "No hay días cerrados registrados."}</p>`;
     return;
   }
   cont.innerHTML = diasMes.map(renderTarjetaDiaCerrado).join("");
