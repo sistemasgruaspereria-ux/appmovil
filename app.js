@@ -2464,11 +2464,12 @@ function asegurarCampoDireccionCierre() {
   grupo.id = "grupo-direccion-cierre";
   grupo.innerHTML = `
     <label for="jornada-direccion-fin">Dirección donde terminó la jornada *</label>
-    <div style="display:flex; gap:6px;">
-      <input type="text" id="jornada-direccion-fin" placeholder="Pulsa Buscar ubicación para obtener tu dirección GPS" style="flex:1; min-width:0;" required>
-      <button type="button" onclick="buscarDireccionEnCampo('jornada-direccion-fin')" style="padding:0 10px; background:#040B5D; color:#fff; border:none; border-radius:6px; font-weight:700; cursor:pointer; white-space:nowrap;">Buscar ubicación</button>
+    <input type="text" id="jornada-direccion-fin" placeholder="Escribe dónde terminó o utiliza el GPS" style="width:100%; box-sizing:border-box;" required>
+    <div class="gps-actions">
+      <button type="button" class="btn-secondary-small" onclick="capturarGPSJornada('jornada-direccion-fin')">Usar GPS actual</button>
+      <button type="button" class="btn-secondary-small" onclick="buscarDireccionEnCampo('jornada-direccion-fin')">Buscar dirección escrita</button>
     </div>
-    <small class="muted" style="font-size:0.74rem;">Pulsa «Buscar ubicación» para tomar la ubicación GPS actual y convertirla en una dirección legible. También puedes escribir una dirección y buscarla.</small>
+    <small class="muted" style="font-size:0.74rem;">La dirección final es independiente de la dirección de inicio. Puedes escribirla manualmente o capturarla con GPS.</small>
   `;
   const contenedorDestino = horaFinEl?.closest(".form-group") || horaFinEl?.parentElement;
   if (contenedorDestino && contenedorDestino.parentElement === formCierre) {
@@ -2488,7 +2489,8 @@ function initEventListenersHoras() {
   const fotoInicioInput = document.getElementById("foto-inicio-file");
   if (fotoInicioInput) {
     fotoInicioInput.addEventListener("change", () => {
-      const file = fotoInicioInput.files[0];
+      const file = fotoInicioInput.files?.[0];
+      fotoInicioStamped = "";
       if (!file) return;
       const horaAuto = horaActualHHMM();
       document.getElementById("jornada-hora-inicio").value = horaAuto;
@@ -2499,7 +2501,8 @@ function initEventListenersHoras() {
   const fotoFinInput = document.getElementById("foto-fin-file");
   if (fotoFinInput) {
     fotoFinInput.addEventListener("change", () => {
-      const file = fotoFinInput.files[0];
+      const file = fotoFinInput.files?.[0];
+      fotoFinStamped = "";
       if (!file) return;
       const horaAuto = horaActualHHMM();
       document.getElementById("jornada-hora-fin").value = horaAuto;
@@ -2507,9 +2510,19 @@ function initEventListenersHoras() {
       refrescarSelloFinJornada();
     });
   }
+  const dirInicioInput = document.getElementById("jornada-direccion");
+  if (dirInicioInput) {
+    dirInicioInput.addEventListener("change", () => {
+      fotoInicioStamped = "";
+      if (document.getElementById("foto-inicio-file")?.files?.length) refrescarSelloInicioJornada();
+    });
+  }
   const dirFinInput = document.getElementById("jornada-direccion-fin");
   if (dirFinInput) {
-    dirFinInput.addEventListener("change", refrescarSelloFinJornada);
+    dirFinInput.addEventListener("change", () => {
+      fotoFinStamped = "";
+      if (document.getElementById("foto-fin-file")?.files?.length) refrescarSelloFinJornada();
+    });
   }
   const formInicio = document.getElementById("form-inicio-jornada");
   if (formInicio) {
@@ -2638,6 +2651,7 @@ async function buscarDireccionEnCampo(inputId) {
   } finally {
     delete input.dataset.gpsPending;
     if (inputId === "jornada-direccion-fin") refrescarSelloFinJornada();
+    else if (inputId === "jornada-direccion") refrescarSelloInicioJornada();
   }
 }
 
@@ -2674,23 +2688,38 @@ async function capturarGPSJornada(inputId) {
   } finally {
     delete input.dataset.gpsPending;
     if (inputId === "jornada-direccion-fin") refrescarSelloFinJornada();
+    else if (inputId === "jornada-direccion") refrescarSelloInicioJornada();
   }
 }
 function estamparFotoJornada(file, canvasId, lineasTexto, callback) {
-  if (!file) return;
-  const reader = new FileReader();
-  reader.onload = (e) => {
-    const img = new Image();
-    img.onload = () => {
+  if (!file) {
+    if (typeof callback === "function") callback(null);
+    return;
+  }
+
+  let finalizado = false;
+  const fallar = (mensaje) => {
+    if (finalizado) return;
+    finalizado = true;
+    console.error("No fue posible procesar la fotografía:", mensaje);
+    if (typeof callback === "function") callback(null);
+    else alert(mensaje || "No fue posible procesar la fotografía. Intenta tomarla nuevamente.");
+  };
+
+  const dibujar = (img, liberar) => {
+    try {
       const canvas = document.getElementById(canvasId);
-      if (!canvas) return;
+      if (!canvas) throw new Error("No se encontró el espacio para preparar la fotografía.");
       const ctx = canvas.getContext("2d");
-      const maxWidth = 800;
-      const scale = img.width > maxWidth ? maxWidth / img.width : 1;
-      canvas.width = Math.round(img.width * scale);
-      canvas.height = Math.round(img.height * scale);
+      if (!ctx) throw new Error("El navegador no pudo preparar la fotografía.");
+
+      const maxWidth = 1000;
+      const escala = img.width > maxWidth ? maxWidth / img.width : 1;
+      canvas.width = Math.max(1, Math.round(img.width * escala));
+      canvas.height = Math.max(1, Math.round(img.height * escala));
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
       const fontSize = Math.max(18, Math.round(canvas.width * 0.032));
       const lineHeight = Math.round(fontSize * 1.35);
       const paddingY = Math.max(12, Math.round(fontSize * 0.65));
@@ -2705,13 +2734,43 @@ function estamparFotoJornada(file, canvasId, lineasTexto, callback) {
       ctx.textBaseline = "top";
       lineasTexto.forEach((linea, idx) => {
         const yPos = canvas.height - altoBanner + paddingY + idx * lineHeight;
-        ctx.fillText(linea, paddingX, yPos, canvas.width - paddingX * 2);
+        ctx.fillText(String(linea), paddingX, yPos, canvas.width - paddingX * 2);
       });
-      callback(canvas.toDataURL("image/jpeg", 0.65));
-    };
-    img.src = e.target.result;
+
+      const dataUrl = canvas.toDataURL("image/jpeg", 0.72);
+      if (!dataUrl || dataUrl === "data:,") throw new Error("La fotografía es demasiado grande o el formato no es compatible.");
+      finalizado = true;
+      if (typeof liberar === "function") liberar();
+      if (typeof callback === "function") callback(dataUrl);
+    } catch (error) {
+      if (typeof liberar === "function") liberar();
+      fallar(error?.message || "No fue posible preparar la fotografía.");
+    }
   };
-  reader.readAsDataURL(file);
+
+  if (typeof createImageBitmap === "function") {
+    createImageBitmap(file)
+      .then((bitmap) => dibujar(bitmap, () => bitmap.close?.()))
+      .catch(() => leerConImage());
+  } else {
+    leerConImage();
+  }
+
+  function leerConImage() {
+    const reader = new FileReader();
+    reader.onerror = () => fallar("El navegador no pudo leer la fotografía. Intenta tomarla nuevamente o selecciona otra imagen.");
+    reader.onload = (e) => {
+      const img = new Image();
+      img.onerror = () => fallar("El formato de la fotografía no es compatible con este navegador. Intenta tomarla nuevamente en JPG.");
+      img.onload = () => dibujar(img);
+      img.src = e.target.result;
+    };
+    try {
+      reader.readAsDataURL(file);
+    } catch (error) {
+      fallar("No fue posible abrir la fotografía seleccionada.");
+    }
+  }
 }
 function refrescarSelloInicioJornada() {
   const file = document.getElementById("foto-inicio-file").files[0];
@@ -2733,7 +2792,7 @@ function refrescarSelloFinJornada() {
   const jActiva = dbJornadas.find((j) => j.id === document.getElementById("cierre-jornada-id").value);
   if (!file || !jActiva) return;
   const horaFin = document.getElementById("jornada-hora-fin").value || horaActualHHMM();
-  const dirFin = (document.getElementById("jornada-direccion-fin")?.value || "").trim() || jActiva.direccion;
+  const dirFin = (document.getElementById("jornada-direccion-fin")?.value || "").trim() || "Ubicación por confirmar";
   estamparFotoJornada(file, "canvas-fin-preview", [
     "AYAX GRÚAS · CIERRE DE DÍA",
     `Cliente: ${jActiva.cliente}`,
@@ -2754,6 +2813,10 @@ function guardarAperturaJornada() {
     return;
   }
   const finalizarApertura = (imgDataUrl) => {
+    if (!imgDataUrl) {
+      alert("No fue posible preparar la foto de apertura. Intenta tomarla nuevamente en formato JPG o selecciona otra imagen.");
+      return;
+    }
     const nuevaId = "jrn-" + Date.now();
     const dbJornadas = JSON.parse(localStorage.getItem("ayax_jornadas_db") || "[]");
     const nuevaJornada = {
@@ -2848,7 +2911,11 @@ function abrirCierreJornada(id) {
   document.getElementById("cierre-jornada-id").value = j.id;
   document.getElementById("cierre-resumen-txt").innerText = `${j.cliente} | Fecha: ${formatearFechaDDMMAAAA(j.fecha)} | Entrada: ${j.horaInicio}`;
   const dirFinInput = document.getElementById("jornada-direccion-fin");
-  if (dirFinInput) dirFinInput.value = j.direccionFin || j.direccion || "";
+  if (dirFinInput) {
+    dirFinInput.value = "";
+    delete dirFinInput.dataset.gpsPending;
+    delete dirFinInput.dataset.gpsAccuracy;
+  }
   document.getElementById("foto-fin-file").value = "";
   document.getElementById("jornada-hora-fin").value = "";
   document.getElementById("hora-fin-badge").innerText = "";
@@ -3075,7 +3142,7 @@ function renderTarjetaDiaCerrado(j) {
   const fotoFinUrl = normalizarUrlMedia(j.fotoFin);
   const tieneInicio = esUrlImagenValida(fotoInicioUrl);
   const tieneFin = esUrlImagenValida(fotoFinUrl);
-  const dirCierre = j.direccionFin || j.direccion || "No registrada";
+  const dirCierre = j.direccionFin || "No registrada";
   const fotosHtml = `
     <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px;">
       ${tieneInicio ? `<div style="border: 1px solid #cbd5e1; border-radius: 6px; padding: 4px; background: #fff;"><div style="font-size: 0.72rem; font-weight: 700; color: #040B5D; margin-bottom: 4px;">Foto Inicio</div><img src="${fotoInicioUrl}" alt="Inicio" style="width: 100%; height: auto; border-radius: 4px; display: block;"></div>` : ""}
@@ -3785,7 +3852,7 @@ function abrirModalAuditoria(id) {
     <div class="audit-summary">
       <strong>Cliente:</strong> ${j.cliente}<br>
       <strong>Dirección Inicio:</strong> ${j.direccion}<br>
-      <strong>Dirección Cierre:</strong> ${j.direccionFin || j.direccion || "No registrada"}<br>
+      <strong>Dirección Cierre:</strong> ${j.direccionFin || "No registrada"}<br>
       <strong>Tipo de Día:</strong> ${c.esDomingoOFestivo ? "Domingo / Festivo" : "Día Hábil"} (Jornada base: ${c.jornadaOrdinariaDia ?? 8.5}h)<br>
       <strong>Horario:</strong> ${j.horaInicio} a ${j.horaFin} | <strong>Almuerzo/Descanso:</strong> ${j.almuerzoMin ?? 0} min<br>
       <strong>Horas Netas Cumplidas:</strong> ${c.horasNetas ?? 0} h<br>
