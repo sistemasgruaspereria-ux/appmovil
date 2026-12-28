@@ -672,3 +672,15 @@ th {
 .foto-input-accesible { position:absolute; width:1px; height:1px; opacity:0; overflow:hidden; }
 .foto-input-accesible:focus-visible + .tomar-foto-btn { outline:2px solid #0759c7; }
 
+/* Acciones de dirección: GPS actual o búsqueda de una dirección escrita */
+.gps-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 8px;
+}
+.gps-actions button {
+    min-height: 40px;
+    flex: 1 1 150px;
+    white-space: normal;
+}
